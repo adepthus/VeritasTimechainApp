@@ -21,7 +21,7 @@ Use the standalone, zero-GUI **Layer 1** package **`veritas-lite >= 1.1.3`** (Ap
 All cryptographic sealing, canonical bundle verification (`veritas_ai_bundle_v1`), Merkle batching, and epistemic mass computation delegate directly to **`veritas-lite 1.1.3`** — zero GPU or visual dependencies required:
 
 - **Notary Widget (`veritas-notary` / `notary_widget/`)** — 5-tab fail-closed GUI (*Seal*, *Verify*, *Batch & Anchor*, *Chains*, *Keys*) running all hashing, signing, and verification off the UI thread.
-- **Orthogonal Epistemic Mass Card** — strictly separates \(\mathcal{M}_E = (M_{\text{irreversibility}}, M_{\text{verifiability}})\); never renders a scalar "truth score".
+- **Orthogonal Epistemic Mass Card** — strictly separates $\mathcal{M}_E = (M_{\text{irreversibility}}, M_{\text{verifiability}})$; never renders a scalar "truth score".
 - **Hardware Wallet & Air-Gap PSBT Default** — BIP-340 Schnorr off-chain signing (`m/8374'`) separated from BIP-86 Taproot on-chain custody (`m/86'`).
 
 ![Veritas Notary Widget — Fail-Closed Verification & Epistemic Mass](doc/media/notary_workbench.png)
@@ -39,7 +39,10 @@ All cryptographic sealing, canonical bundle verification (`veritas_ai_bundle_v1`
 ## Download & Run
 
 ### Option A: Windows x64 Portable Release (No Python Required)
-1. Download `VeritasNotaryDesktop-v21.6.0-win64-portable.zip`, `SHA256SUMS.txt`, and `VeritasNotaryDesktop-v21.6.0-win64-portable.zip.veritas.json` from the release page (see [`doc/RELEASE_v21.6.0.md`](doc/RELEASE_v21.6.0.md)).
+1. Download the `v21.6.0` artifacts from the [GitLab `v21.6.0` Release page](https://gitlab.com/adepthus/veritas-notary-desktop/-/releases/v21.6.0) (release notes & checksums also in [`doc/RELEASE_v21.6.0.md`](doc/RELEASE_v21.6.0.md)):
+   - [`VeritasNotaryDesktop-v21.6.0-win64-portable.zip`](https://gitlab.com/adepthus/veritas-notary-desktop/-/releases/v21.6.0/downloads/VeritasNotaryDesktop-v21.6.0-win64-portable.zip) (132.6 MB)
+   - [`SHA256SUMS.txt`](https://gitlab.com/adepthus/veritas-notary-desktop/-/releases/v21.6.0/downloads/SHA256SUMS.txt)
+   - [`VeritasNotaryDesktop-v21.6.0-win64-portable.zip.veritas.json`](https://gitlab.com/adepthus/veritas-notary-desktop/-/releases/v21.6.0/downloads/VeritasNotaryDesktop-v21.6.0-win64-portable.zip.veritas.json) (`veritas-lite 1.1.3` proof bundle)
 2. Verify integrity offline before launching:
    ```powershell
    Get-FileHash .\VeritasNotaryDesktop-v21.6.0-win64-portable.zip -Algorithm SHA256
@@ -78,7 +81,7 @@ Instead of training an actor to be polite, it pins every commitment to an extern
 
 An agent closed inside its own process can roll the state back, branch the history, and satisfy a score while the goal drifts. That is temporal solipsism, and it is the setting in which Goodhart decoupling shows up: the visible reward sits near one while the behavior has left the intended aim.
 
-Veritas puts the commitment on a Proof-of-Work timechain. Several agents and people then share one causal horizon: before, in the same block, after. The recorded object is the pair \(\mathcal{M}_E = (M_{\text{irreversibility}}, M_{\text{verifiability}})\). The first component is an ordering index of the cost of rewriting the public commitment. The second is an external verification state. A new commitment starts at `UNVERIFIED`. The chain does not read the file, and the model beside the desk is not the verdict. The sentence for this is: truth for AI, not AI as truth.
+Veritas puts the commitment on a Proof-of-Work timechain. Several agents and people then share one causal horizon: before, in the same block, after. The recorded object is the pair $\mathcal{M}_E = (M_{\text{irreversibility}}, M_{\text{verifiability}})$. The first component is an ordering index of the cost of rewriting the public commitment. The second is an external verification state. A new commitment starts at `UNVERIFIED`. The chain does not read the file, and the model beside the desk is not the verdict. The sentence for this is: truth for AI, not AI as truth.
 
 The constitution is [PHILOSOPHY.md](PHILOSOPHY.md). The modules and the numeric parameters are [ARCHITECTURE.md](ARCHITECTURE.md) and [doc/EPISTEMIC_MASS_FORMAL_SPEC.md](doc/EPISTEMIC_MASS_FORMAL_SPEC.md).
 
