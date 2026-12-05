@@ -11,8 +11,8 @@ def test_sovereignty_labels_are_concise():
     import json
     from pathlib import Path
     
-    pl_path = Path(__file__).parent / "locales" / "pl.json"
-    en_path = Path(__file__).parent / "locales" / "en.json"
+    pl_path = Path(__file__).resolve().parent.parent / "locales" / "pl.json"
+    en_path = Path(__file__).resolve().parent.parent / "locales" / "en.json"
     
     pl_data = json.loads(pl_path.read_text(encoding="utf-8"))
     en_data = json.loads(en_path.read_text(encoding="utf-8"))

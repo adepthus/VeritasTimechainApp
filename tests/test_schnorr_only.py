@@ -20,7 +20,7 @@ import pytest
 from unittest.mock import MagicMock, patch
 
 # --- Importy projektu (dostosuj ścieżki jeśli potrzeba) ---
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from signature_utils import (
     assert_schnorr_signature,
@@ -244,7 +244,7 @@ def test_no_ecdsa_imports_in_source():
     # drzewem z innymi wersjami / dist / cv2 — fałszywe alarmy). Zamiast naiwnego
     # tokenu "DER" (legalny w komentarzach o odrzucaniu DER) pilnujemy PRAWDZIWYCH
     # API ECDSA.
-    root = pathlib.Path(__file__).parent
+    root = pathlib.Path(__file__).resolve().parent.parent
     forbidden = [
         "import ecdsa",
         "from ecdsa",

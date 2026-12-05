@@ -102,6 +102,8 @@ def test_data_tab_and_veritas_neutrality_no_polemics(app, tmp_path):
 
 def test_subtabs_and_main_tabs_unclipped_and_complete(app, tmp_path):
     """Podzakładki XTB (Blake2b), BTC (SHA-256d), Tor oraz główne zakładki mają pełne, nieucięte etykiety."""
+    from i18n_engine import I18nEngine
+    I18nEngine.get_instance().set_language("pl")
     cfg = ConfigManager(filename=str(tmp_path / "tabs_unclipped.json"))
     cfg.set("language", "pl")
     dlg = PyQtSettingsDialog(cfg, None)
@@ -184,7 +186,7 @@ def test_ping_status_badges_no_empty_boxes(app, tmp_path):
 
 def test_locales_neutral_opr_header_and_escaped_tor_tab():
     """Wszystkie 7 plików locales/*.json ma neutralny nagłówek OP_RETURN (bez 'Legacy') i poprawny tab Tor."""
-    locales_dir = os.path.join(os.path.dirname(__file__), "locales")
+    locales_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "locales")
     for lang in ("pl", "en", "de", "fr", "es", "nl", "sv"):
         with open(os.path.join(locales_dir, f"{lang}.json"), "r", encoding="utf-8") as fh:
             data = json.load(fh)

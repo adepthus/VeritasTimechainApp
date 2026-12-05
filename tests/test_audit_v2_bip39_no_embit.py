@@ -4,7 +4,7 @@
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def test_wordlist_2048():
@@ -50,7 +50,7 @@ def test_invalid_checksum_rejected():
 
 
 def test_wizard_does_not_import_embit_inline():
-    src = open(os.path.join(os.path.dirname(__file__), "qt_dialogs.py"), encoding="utf-8").read()
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qt_dialogs.py"), encoding="utf-8").read()
     # jedyny import embit: złapany w try/except na poziomie modułu
     assert "from embit import bip39\n" not in src
     assert "embit_required_message" in src
@@ -58,6 +58,6 @@ def test_wizard_does_not_import_embit_inline():
 
 
 def test_shader22_renamed_noise3():
-    src = open(os.path.join(os.path.dirname(__file__), "shader_presets.py"), encoding="utf-8").read()
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "shader_presets.py"), encoding="utf-8").read()
     assert "float noise3(vec3 p)" not in src
     assert "vHashNoise3" in src

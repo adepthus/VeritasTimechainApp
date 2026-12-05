@@ -8,7 +8,7 @@ from pathlib import Path
 
 from conftest import _HOST_APPDATA
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 VECTORS = ROOT / "test_vectors" / "check_v1"
 GOLDEN = VECTORS / "golden.json"
 

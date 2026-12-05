@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 # Dodanie ścieżki projektu do sys.path
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from shader_presets import ShaderPresetManager, PRESETS
 

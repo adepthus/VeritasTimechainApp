@@ -35,9 +35,11 @@ Connected real multi-bounce ray tracing, soft shadows, and ambient occlusion (`u
 
 ![Veritas Notary Desktop v21.6.0 Hero Showcase](media/hero_showcase.png)
 
-| 3D Glass Plate HUD (60% / 100% / 180%) | Fail-Closed Notary Widget (`veritas-lite 1.1.3`) |
-| :---: | :---: |
-| ![3D Glass Plate HUD Showcase](media/hud_3d_glass_showcase.png) | ![Veritas Notary Widget](media/notary_workbench.png) |
+### Fail-Closed Sovereign Notary (`veritas-lite 1.1.3` — Default)
+![Veritas Notary Widget](media/notary_workbench.png)
+
+### Optional Desktop Visual Workbench (60 FPS OpenGL HUD & Multi-Bounce RT)
+![3D Glass Plate HUD Showcase](media/hud_3d_glass_showcase.png)
 
 ![Flagship 3D Shaders — Multi-Bounce OpenGL Ultra Ray Tracing](media/shaders_ultra_rt_gallery.png)
 

@@ -5,7 +5,7 @@ import sys
 import unittest
 from collections import Counter
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from shader_presets import PRESETS
 from shader_visualizer import (

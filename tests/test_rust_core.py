@@ -10,7 +10,7 @@ import os
 import sys
 
 # Ensure release target is in path
-rust_target = os.path.join(os.path.dirname(__file__), "crates", "veritas_core", "target", "release")
+rust_target = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "crates", "veritas_core", "target", "release")
 if os.path.exists(rust_target) and rust_target not in sys.path:
     sys.path.insert(0, rust_target)
 

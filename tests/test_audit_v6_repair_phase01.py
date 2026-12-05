@@ -85,5 +85,5 @@ def test_estimatesmartfee_fail_does_not_invent_one_sat():
 def test_app_version_is_unified():
     assert APP_VERSION == "21.6.0"
     from pathlib import Path
-    text = (Path(__file__).parent / "pyproject.toml").read_text(encoding="utf-8")
+    text = (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text(encoding="utf-8")
     assert 'version = "21.6.0"' in text

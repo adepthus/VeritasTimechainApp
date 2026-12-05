@@ -67,7 +67,7 @@ def test_veritas_tab_components_exist(app):
     assert hasattr(dlg, "ots_warning_lbl")
 
 def test_veritas_tab_translations_sync():
-    locales_dir = os.path.join(os.path.dirname(__file__), "locales")
+    locales_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "locales")
     expected_languages = ["pl", "en", "de", "fr", "es", "nl", "sv"]
     
     required_keys = [

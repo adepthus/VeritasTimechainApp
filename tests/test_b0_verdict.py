@@ -208,7 +208,7 @@ def test_cold_path_bundle_verify_manifest_gate(tmp_path):
     )
     bundle_path = tmp_path / "bundle.json"
     write_ai_bundle(bundle, str(bundle_path))
-    root = os.path.dirname(os.path.abspath(__file__))
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     env = os.environ.copy()
     env["QT_QPA_PLATFORM"] = "offscreen"
     verify = subprocess.run(

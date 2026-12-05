@@ -11,7 +11,7 @@ import pytest
 
 import electrum_client as ec
 
-VECTORS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_vectors", "knots_block_header_v2.json")
+VECTORS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "test_vectors", "knots_block_header_v2.json")
 GENESIS_HEADER = (
     "0100000000000000000000000000000000000000000000000000000000000000000000003ba3edfd7a7b12b27ac72c3e67768f617fc8"
     "1bc3888a51323a9fb8aa4b1e5e4a29ab5f49ffff001d1dac2b7c"

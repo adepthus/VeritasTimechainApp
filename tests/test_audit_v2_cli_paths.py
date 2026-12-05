@@ -5,7 +5,7 @@ import os
 import sys
 import hmac
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def test_sign_and_broadcast_uses_derivation_paths():

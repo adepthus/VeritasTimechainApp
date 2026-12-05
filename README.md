@@ -12,18 +12,27 @@ Use the standalone, zero-GUI **Layer 1** package **`veritas-lite >= 1.1.3`** (Ap
 - **Notary-First & Hardware/Air-Gap Default:** `notary_first_mode=True`, `hot_wallet_opt_in=False`, `dual_wallet_allow_soft_sign=False` by default. Software hot-key signing requires explicit user opt-in.
 - **Optional Visual UX:** GPU shaders, audio-reactive presets, and screensaver modules are strictly optional desktop UX layers—never required for cryptographic verification or notarization.
 - **No Chronicle or Seeds:** No wallet seeds, private keys, or internal operational files exist in this tree.
-- **Canonical Build Scripts:** Windows build/packaging scripts live solely under [`skrypty/`](skrypty/README.md).
+- **Canonical Build Scripts:** Windows build/packaging scripts live under [`skrypty/`](skrypty/README.md). Root-level `build_windows_exe.bat`, `build_windows_exe.ps1`, and `setup_rust.bat` are thin delegating wrappers into `skrypty/`, while `build_all.sh` / `setup_rust.sh` provide Linux/macOS entrypoints.
+- **Clean Test Layout:** All `test_*.py` suites live under [`tests/`](tests/) (`pytest` discovers them automatically via `pyproject.toml`).
 
-## Visual Workbench & v21.6.0 Highlights
+## v21.6.0 Highlights
 
-While all cryptographic sealing and verification run headless and fail-closed via **`veritas-lite 1.1.3`**, the optional desktop workbench ships with a 60 FPS PyQt5 + OpenGL HUD:
+### 1. Fail-Closed Sovereign Notary (Core Layer 3 — Default)
+All cryptographic sealing, canonical bundle verification (`veritas_ai_bundle_v1`), Merkle batching, and epistemic mass computation delegate directly to **`veritas-lite 1.1.3`** — zero GPU or visual dependencies required:
+
+- **Notary Widget (`veritas-notary` / `notary_widget/`)** — 5-tab fail-closed GUI (*Seal*, *Verify*, *Batch & Anchor*, *Chains*, *Keys*) running all hashing, signing, and verification off the UI thread.
+- **Orthogonal Epistemic Mass Card** — strictly separates \(\mathcal{M}_E = (M_{\text{irreversibility}}, M_{\text{verifiability}})\); never renders a scalar "truth score".
+- **Hardware Wallet & Air-Gap PSBT Default** — BIP-340 Schnorr off-chain signing (`m/8374'`) separated from BIP-86 Taproot on-chain custody (`m/86'`).
+
+![Veritas Notary Widget — Fail-Closed Verification & Epistemic Mass](doc/media/notary_workbench.png)
+
+### 2. Optional Desktop Visual Workbench (60 FPS OpenGL HUD & Multi-Bounce RT)
+> *Strictly optional desktop UX layer for real-time Bitcoin / BLAKE2b block monitoring — never required or loaded by headless verification, `veritas-lite`, or CLI gates.*
 
 - **3D Glass Plate HUD (`3d_glass_plate`)** — layered cryogenic mist & vapor tendrils, L-reticle corner optics, rotating horological astrolabe, animated microcircuit data pulses, cursor AR-sapphire sheen, and proportional lower-chamber resizing (`40%–300%` via bottom-bezel drag, `Shift + Mouse Wheel`, right-click menu, or Customizer slider).
 - **Multi-Bounce Ray Tracing in 6 Flagship 3D Shaders** — physically grounded reflections, soft shadows, ambient occlusion, and refraction/dispersion driven by `u_raytrace_mode` (`Standard` / `High` / `Ultra RT`) across *Golden Satoshi Monolith*, *Sovereign Coin PBR 3D*, *Liquid Gold Mercury Ocean*, *Crystal Prism Chamber*, *BTC / XTB Dual-Chain Helix 3D*, and *Zero-Knowledge Cryptographic Dome*.
 
-| 3D Glass Plate HUD (Atmospheric Optics & Proportional Chamber) | Fail-Closed Notary Widget (`veritas-lite 1.1.3`) |
-| :---: | :---: |
-| ![3D Glass Plate HUD Showcase](doc/media/hud_3d_glass_showcase.png) | ![Veritas Notary Widget — Fail-Closed Verification & Epistemic Mass](doc/media/notary_workbench.png) |
+![3D Glass Plate HUD — Atmospheric Optics & Proportional Chamber](doc/media/hud_3d_glass_showcase.png)
 
 ![Flagship 3D Shaders — Multi-Bounce OpenGL Ultra Ray Tracing](doc/media/shaders_ultra_rt_gallery.png)
 

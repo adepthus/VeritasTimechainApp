@@ -98,7 +98,7 @@ def test_b2b_codification_in_dialog_and_locales(app):
     assert "XTB" in tab_text_a and "Blake2b" in tab_text_a, f"Oczekiwano 'XTB (Blake2b)' w etykiecie podzakładki A, otrzymano: {tab_text_a}"
 
     # Sprawdzamy wszystkie 7 plików lokalizacyjnych
-    locales_dir = os.path.join(os.path.dirname(__file__), "locales")
+    locales_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "locales")
     for lang in ["pl", "en", "de", "fr", "es", "nl", "sv"]:
         fpath = os.path.join(locales_dir, f"{lang}.json")
         with open(fpath, "r", encoding="utf-8") as f:
@@ -111,7 +111,7 @@ def test_b2b_codification_in_dialog_and_locales(app):
 # -------------------------------------------------------------
 def test_manual_documentation_completeness():
     # Ścieżka względem repozytorium (doc/ obok tego pliku), nie katalogu nadrzędnego.
-    manual_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "doc", "MANUAL_VERITAS_TIMECHAIN_SUITE.md")
+    manual_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "doc", "MANUAL_VERITAS_TIMECHAIN_SUITE.md")
     if not os.path.isfile(manual_path):
         pytest.skip(f"Manual not written yet (missing in repo): {manual_path}")
     

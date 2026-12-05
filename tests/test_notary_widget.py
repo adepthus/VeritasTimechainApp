@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-DESKTOP_ROOT = Path(__file__).resolve().parent
+DESKTOP_ROOT = Path(__file__).resolve().parent.parent
 if str(DESKTOP_ROOT) not in sys.path:
     sys.path.insert(0, str(DESKTOP_ROOT))
 

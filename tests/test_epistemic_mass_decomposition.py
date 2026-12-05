@@ -48,7 +48,7 @@ from veritas_engine import (
     format_epistemic_mass_report,
 )
 
-_REPO = os.path.dirname(os.path.abspath(__file__))
+_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 PRIV = bytes.fromhex("B7E151628AED2A6ABF7158809CF4F3C762E7160F38B4DA56A784D9045190CFEF")
 TXID_BTC = "8ac1d82192257e534e98340106f71b54c3398228796acc3db62de5c95840fc8e"

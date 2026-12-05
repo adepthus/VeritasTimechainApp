@@ -19,11 +19,11 @@ echo "[✓] Wszystkie moduły Pythona skompilowane bezbłędnie."
 
 # 3. Uruchomienie testów wydajnościowych
 echo "[3/4] Uruchomienie benchmarków akceleracji Rust vs Python..."
-python3 "$SCRIPT_DIR/test_rust_benchmarks.py"
+python3 "$SCRIPT_DIR/tests/test_rust_benchmarks.py"
 
 # 4. Uruchomienie testów jednostkowych
 echo "[4/4] Uruchomienie testów jednostkowych (pytest)..."
-QT_QPA_PLATFORM=offscreen python3 -m pytest "$SCRIPT_DIR"/test_*.py -q
+QT_QPA_PLATFORM=offscreen python3 -m pytest "$SCRIPT_DIR/tests" -q
 
 echo "==============================================================="
 echo "  [✓] PROCES BUDOWANIA I WERYFIKACJI ZAKOŃCZONY SUKCESEM!     "

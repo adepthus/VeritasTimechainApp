@@ -85,3 +85,7 @@ Issues = "https://github.com/adepthus/VeritasTimechainApp/issues"
 timechain-widget = "timechain_app_qt:main"
 veritas-signer = "sign_and_broadcast:main"
 veritas-notary = "notary_widget:run_notary_widget"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
