@@ -6,7 +6,7 @@
 > License: **Apache-2.0** (code + Rust core; see [LICENSE](LICENSE) and [NOTICE](NOTICE)) · **CC-BY-4.0** (documentation under `doc/`).
 
 **Looking for headless AI verification, Agent Flight Recorder, or CI gates?**  
-Use the standalone, zero-GUI **Layer 1** package **`veritas-lite >= 1.1.3`** (Apache-2.0, [GitLab](https://gitlab.com/adepthus/veritas-lite)). This repository is the **Layer 3 Desktop Application** (`python run.py`) for human-operated document/media notarization, Hardware Wallet / Air-Gap PSBT signing, local Bitcoin RPC / OpenTimestamps anchoring, and optional desktop visual/audio presets.
+Use the standalone, zero-GUI **Layer 1** package **`veritas-lite >= 1.1.3`** (Apache-2.0 — [GitHub](https://github.com/adepthus/veritas-lite) · [GitLab](https://gitlab.com/adepthus/veritas-lite)). This repository is the **Layer 3 Desktop Application** (`python run.py`) for human-operated document/media notarization, Hardware Wallet / Air-Gap PSBT signing, local Bitcoin RPC / OpenTimestamps anchoring, and optional desktop visual/audio presets.
 
 ### Security Posture (Notary-First Default)
 - **Notary-First & Hardware/Air-Gap Default:** `notary_first_mode=True`, `hot_wallet_opt_in=False`, `dual_wallet_allow_soft_sign=False` by default. Software hot-key signing requires explicit user opt-in.
