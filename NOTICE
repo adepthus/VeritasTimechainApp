@@ -1,0 +1,7 @@
+Veritas Notary Desktop (veritas-notary-desktop)
+Copyright 2025-2026 Wojciech Durmaj (Veritas Project)
+
+Layer 3 desktop notary and sovereign workbench of the Veritas ecosystem.
+Source code (Python + Rust crate `crates/veritas_core`) is licensed under the
+Apache License, Version 2.0 (see LICENSE).
+Specification and research documents under doc/ are licensed under CC-BY-4.0.

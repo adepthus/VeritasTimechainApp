@@ -1,0 +1,70 @@
+# Security Policy & Cryptographic Architecture
+## Veritas Timechain Suite (v21.6.0 Sovereign Edition)
+
+## 1. Overview & Threat Model
+
+The **Veritas Timechain Suite** is engineered from first principles according to a **Zero-Trust, Sovereign Cryptographic Model**. Mnemonics and private keys are not written to the audit log and are not sent on the wire. The identity wizard holds the seed in process memory until `drop_seed_material()`.
+
+---
+
+## 2. Cryptographic Primitives & Specifications
+
+| Domain | Standard / Primitive | Implementation Details |
+| :--- | :--- | :--- |
+| **L1 Taproot Anchoring** | BIP-340, BIP-341, BIP-86 | Key-path spending with BIP-86 derivation (`m/86'/0'/0'/0/0`). 64-byte Schnorr signatures. |
+| **L2 OpenTimestamps** | OTS Merkle Proofs + RFC 3161 | Multi-calendar timestamping with native ASN.1 DER `TimeStampReq` generation and `MessageImprint` validation. |
+| **L3 Protocol Anchoring** | ASMP (Anti-Sybil Proof) | Deterministic Seal IDs (`0x...`), entropy gating via Kolmogorov-Smirnov test and Shannon bound. |
+| **P2P Identity & Channel** | BIP-47 PayNym + ECDH | Reusable payment codes. Mesh session keys use HKDF-SHA512 (`mesh_transport.py`). VSAF stream keys default to `SHA-512(master ‖ stream_id ‖ context)` (`kdf=sha512-concat`). `hkdf-sha512-v1` is an explicit opt-in and is RFC 5869 HKDF. |
+| **P2P Nostr Gossip** | NIP-01, NIP-05, Custom AEAD | Schnorr signature validation, custom AES-256-GCM authenticated payload encryption (not NIP-04/NIP-44 compliant), DNS domain verification (`nip05_engine.py`). |
+| **Symmetric Encryption** | AES-256-GCM (AEAD) | Standard `cryptography.hazmat.primitives.ciphers.aead.AESGCM` with 96-bit unique nonces and 128-bit auth tags. |
+| **At-Rest Storage** | PBKDF2 + AES-256-GCM | Rust `identity.rs` (`v2:` format: 600,000 iterations PBKDF2-HMAC-SHA512; read-only legacy `v1` 100k fallback) and `keystore.rs` (`pbkdf2_hmac_sha256`, 600,000 iterations), with POSIX `0600` / NTFS ACL. |
+| **Entropy Harvesting** | Continuous Shannon Min-Entropy | Hardware timing, mouse jitter, CPU jitter, bounded by $H_{\infty} \le |zlib(D)| \times 8$ to prevent overestimation. |
+| **Node Transport** | TLS/SSL Enforcement & Tor | Remote RPC connections strictly blocked over unencrypted HTTP. Allowed: `localhost`, `127.0.0.1`, `::1`, Tor `.onion`, `https://` (supports self-signed certs for local Electrs/Fulcrum nodes). |
+| **Multisig Identity** | 2-of-3 Threshold Quorum | Hardware & software key quorum coordination with PSBT sign/merge workflows (`multisig_engine.py`). |
+| **Air-Gap Quarantine** | Sequential Chunked QR (`p{i}of{N}`) | Multi-frame sequential base64 PSBT QR encoding/decoding (`airgap_qr.py`) for offline signing; full BC-UR (CBOR + Luby Transform fountain codes) and camera scanner are on the roadmap, not yet implemented. |
+| **Notary-First Default** | Hardware Wallet / Air-Gap Default | `notary_first_mode=True`, `hot_wallet_opt_in=False`, `dual_wallet_allow_soft_sign=False` by default so hot BIP-39 software signing requires explicit user opt-in. |
+
+---
+
+## 3. Core Security Invariants
+
+### 1. Invariant: Zero Plaintext Storage
+Under no circumstances are BIP-39 mnemonic phrases, extended private keys (`xprv`), Nostr private keys (`nsec`), or wallet credentials stored in plaintext. Unattended installations leverage host-bound OS keys in `~/.TimechainWidget/.keyfile` protected by POSIX `0600` or Windows NTFS ACL permissions.
+
+### 2. Invariant: Deterministic OP_RETURN Canon
+All on-chain commitments follow strict consensus rules:
+- Length $\le 75$ bytes: `OP_RETURN` ($0x6a$) $\parallel$ `LEN` $\parallel$ `PAYLOAD`
+- Length $76 \dots 80$ bytes: `OP_RETURN` ($0x6a$) $\parallel$ `OP_PUSHDATA1` ($0x4c$) $\parallel$ `LEN` $\parallel$ `PAYLOAD`
+- Length $> 80$ bytes: Rejected with `ValueError` to prevent consensus node invalidation.
+
+### 3. Invariant: RPC Transport Isolation & Onion Routing
+Basic Auth credentials sent to Bitcoin Core nodes over unencrypted remote HTTP are intercepted and aborted before packet transmission. Remote connections are routed via the Tor SOCKS5 proxy (`127.0.0.1:9050`) to `.onion` endpoints.
+
+### 4. Invariant: Mandatory Pre-Flight Fee & Change Inspection
+Before any PSBT packet is dispatched to a hardware wallet via USB (HWI) or displayed as an Air-Gap QR code, the user is presented with a non-bypassable pre-flight dialog explicitly displaying:
+- Exact mining fee (in satoshis and sat/vB rate),
+- Verified internal change address derived from device account xpub at `m/86'/0'/0'/1/0`.
+
+### 5. Invariant: Duress / Panic Zeroization
+Entering a configured Duress PIN/passphrase instantly wipes all active cryptographic keys from RAM, clears cache files, and presents a decoy empty profile.
+
+### 6. Invariant: Append-Only Signed Audit Trail
+Every on-chain broadcast and timestamp seal is committed to an immutable append-only audit trail (`audit_trail.py`), cryptographically hashed and linked to prevent historical log tampering.
+
+### 7. Invariant: Dual-Chain Key Path
+L1-A ticker is XTB (BLAKE2b, Bitcoin Knots, header v2 from height 961640, explorer mempool.guide). L1-B ticker is BTC (SHA-256d, Bitcoin Core, mempool.space). They can share a BIP-86 key path `m/86'/0'/0'`. They do not share a UTXO set. A spend that does not set `SIGHASH_UNIFIED` (`0x21`) can be replayed onto the other chain when the coins exist on both. Knots and Shrike (`github.com/privkeyio/shrike`) opt into that sighash. A leaked key is shared; the balances are not. `generate_dual_seal_id()` binds the two reported tips into one seal id. A node compromise on one URL does not create coins on the other.
+
+Full rationale: [`doc/DUAL_CHAIN_IDENTITY_ARCHITECTURE.md`](doc/DUAL_CHAIN_IDENTITY_ARCHITECTURE.md)
+
+---
+
+## 4. Responsible Vulnerability Disclosure
+
+If you discover a potential cryptographic or implementation vulnerability in the Veritas Timechain Suite, please submit a responsible disclosure report to:
+
+* **Security Team:** `security@veritas-protocol.org`
+* **Web:** https://veritas-protocol.network
+
+Please allow up to 48 hours for acknowledgment and an initial risk assessment before any public disclosure.
+
+Public mempool endpoints (L1-A: mempool.guide / L1-B: mempool.space) are a convenience telemetry path. Full sovereignty requires your own Bitcoin node. The market-price HUD is off by default.

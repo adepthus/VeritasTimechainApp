@@ -1,0 +1,29 @@
+{
+  "schema": "veritas_ai_bundle_v1",
+  "created_at": "2026-09-23T00:00:00Z",
+  "content_sha256": "eb41443a82802e99e1853a34f599300ed99d2f4017ceff47c0c0d0ef90cad2be",
+  "content_name": "sample_receipt_content.txt",
+  "identity": {
+    "name": "Veritas sample publisher",
+    "release_id": "receipt-fixture-v1",
+    "taproot_xonly": "1111111111111111111111111111111111111111111111111111111111111111",
+    "npub": "npub1examplefixture000000000000000000000000000000000000000000000",
+    "paynym": "PM8TexamplePayNymFixtureDoNotUse"
+  },
+  "seal": {
+    "seal_id": "seal-fixture-receipt-001",
+    "height_a": 0,
+    "height_b": 0,
+    "hash_a": "",
+    "hash_b": ""
+  },
+  "l2": {},
+  "l1": {
+    "txid": null,
+    "rail": "none",
+    "intent": "notary"
+  },
+  "signatures": {},
+  "ai_claim": "Release receipt-fixture-v1 sample snapshot; integrity over content bytes only. Not a statement of semantic truth, bias-freeness, or regulatory conformity.",
+  "content_blake2b": "a9350d7a0bbb6d961485ff56222fa906e5e8463ae54a8ce8a3f2615cc0065431"
+}

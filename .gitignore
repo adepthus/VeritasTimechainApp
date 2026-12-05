@@ -1,0 +1,68 @@
+# Build / packaging
+dist/
+build/
+dist_installer/
+*.spec.bak
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+.venv/
+.venv-lite/
+venv/
+veritas-lite/.venv-lite/
+veritas-lite/dist/
+veritas-lite/build_stage/
+.env
+.pytest_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# Rust
+crates/**/target/
+*.pdb
+
+# Native extensions (built locally, not source)
+*.dll
+*.so
+*.dylib
+*.pyd
+veritas_core.so
+veritas_core.pyd
+
+# OS / IDE
+Thumbs.db
+Desktop.ini
+.DS_Store
+.idea/
+.vscode/
+*.code-workspace
+*.swp
+
+# Local archives & backups (never commit by accident with `git add .`)
+_archive/*.zip
+_archive/Veritas-Protocol-Network-main/
+*.bak
+*.truncated.bak
+
+# Trading Lab runtime state / caches (lab source stays tracked)
+trading_lab/data/
+trading_lab/measure/data/
+
+# Scratch artifacts / local outputs
+scratch/*.png
+scratch/*.log
+preview_*.png
+release_out/
+VERITAS_signed_tx.hex
+
+# User secrets (never commit)
+.TimechainWidget/
+*.tcidentity
+*.tcbackup
+.keyfile
+*.keyfile

@@ -1,0 +1,123 @@
+# -*- coding: utf-8 -*-
+"""Desktop CHECK-V1 adapter over Single-Source-of-Truth `veritas_lite.veritas_check`.
+
+License: Apache-2.0 (see LICENSE and NOTICE).
+
+Delegates all core CHECK-V1 verification (`SCHEMA`, `SCALAR_TRUTH`,
+`LEGACY_NONCANONICAL`, `SELF_CERTIFIED`, `SCORE_MISMATCH`, `HASH_MISMATCH`,
+`SEAL`, `SIGNATURE`) to `veritas_lite.veritas_check.check_document`, appends the
+optional desktop dual-rail L1 check (`_final_l1`), and preserves the desktop CLI
+contract (`zgodne`/`niezgodne` stdout, exit code 2 on missing usage args).
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from typing import Any, Dict, Optional
+
+from _veritas_lite_bridge import ensure_veritas_lite
+
+ensure_veritas_lite()
+
+from veritas_lite.extensions.dual_rail import (  # noqa: E402
+    FINAL_DUAL_RAIL_INTENT as FINAL_INTENT,
+    FINAL_DUAL_RAIL_TARGET as FINAL_RAIL,
+    validate_dual_rail_final_l1,
+)
+from veritas_lite.veritas_check import (  # noqa: E402, F401
+    PARAMS_VERSION,
+    PROFILE,
+    SCHEMA,
+    UNVERIFIED_NOTICE,
+    check_document as _lite_check_document,
+)
+
+Doc = Dict[str, Any]
+Reason = Optional[str]
+
+
+def _out(data: bytes) -> None:
+    buf = getattr(sys.stdout, "buffer", None)
+    if buf is not None:
+        buf.write(data)
+        buf.flush()
+    else:
+        sys.stdout.write(data.decode("ascii"))
+        sys.stdout.flush()
+
+
+def _err(token: str) -> None:
+    data = (token + "\n").encode("ascii")
+    buf = getattr(sys.stderr, "buffer", None)
+    if buf is not None:
+        buf.write(data)
+        buf.flush()
+    else:
+        sys.stderr.write(token + "\n")
+        sys.stderr.flush()
+
+
+def _final_l1(doc: Doc) -> Reason:
+    l1 = doc.get("l1")
+    if l1 is None:
+        return None
+    if not isinstance(l1, dict):
+        return "SCHEMA"
+    if l1.get("intent") != FINAL_INTENT:
+        return None
+    if l1.get("rail") != FINAL_RAIL:
+        return "SCHEMA"
+    try:
+        errs, _notes = validate_dual_rail_final_l1(l1)
+    except Exception:
+        return "SCHEMA"
+    return "SCHEMA" if errs else None
+
+
+def check_document(doc: Any) -> Reason:
+    """Return None when compliant, else one machine-readable failure token."""
+    ok, reason = _lite_check_document(doc)
+    if not ok:
+        return reason or "SCHEMA"
+    return _final_l1(doc)
+
+
+def check_path(path: str) -> Reason:
+    try:
+        raw = open(path, "rb").read()
+    except OSError:
+        return "USAGE"
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return "SCHEMA"
+    if text.startswith("\ufeff"):
+        return "SCHEMA"
+    try:
+        doc = json.loads(text)
+    except json.JSONDecodeError:
+        return "SCHEMA"
+    return check_document(doc)
+
+
+def main(argv=None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if len(argv) != 1 or not argv[0] or argv[0].startswith("-") or not os.path.isfile(argv[0]):
+        _err("USAGE")
+        return 2
+    reason = check_path(argv[0])
+    if reason == "USAGE":
+        _err("USAGE")
+        return 2
+    if reason:
+        _out(b"niezgodne\n")
+        _err(reason)
+        return 1
+    _out(b"zgodne\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

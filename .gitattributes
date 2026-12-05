@@ -1,0 +1,10 @@
+# Line-ending policy: repository (index) stores LF; Windows scripts are checked out as CRLF.
+* text=auto
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.iss text eol=crlf
+*.sh  text eol=lf
+*.ico binary
+*.png binary
+*.exe binary

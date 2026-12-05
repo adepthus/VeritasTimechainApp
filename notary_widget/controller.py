@@ -1,0 +1,1057 @@
+# -*- coding: utf-8 -*-
+"""Headless controller & service layer for the Veritas Notary Widget.
+
+License: Apache-2.0 (see LICENSE and NOTICE).
+
+Hard architectural guarantees:
+  - Zero GUI / Qt imports (100% testable without an event loop or display).
+  - Zero duplicated cryptography, hashing, score math, or raw `json.load`/`json.loads`.
+  - Every cryptographic & parsing operation delegates directly to `veritas_lite>=1.1.3,<2.0.0`.
+  - Fail-closed outputs: never overwrites existing files without explicit `overwrite=True`,
+    writes signing key files atomically with `0o600` on POSIX, and never leaks `privkey_hex`
+    in `__repr__` or structured results.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import secrets
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+
+from _veritas_lite_bridge import ensure_veritas_lite
+
+_MIN_VERSION = (1, 1, 3)
+_MAX_MAJOR = 2
+
+IRREVERSIBILITY_DISCLAIMER = "Indeks kosztu rewizji zapisu — NIE mierzy prawdy"
+KEY_DOMAIN_NOTE = (
+    "Domena klucza: bip340-untweaked-xonly (m/8374'/0'/<account>'/<role>/<index>). "
+    "Ścieżka m/86' (bc1p...) służy wyłącznie do on-chain Fidelity Bond UTXO i nigdy nie "
+    "jest używana do podpisywania bundli ani logów."
+)
+RFC3161_DISCLAIMER = (
+    "Zewnętrzny most PKI/X.509 (Tier 3, poza rdzeniem bez-CA). Lokalna weryfikacja "
+    "sprawdza wyłącznie zgodność bajtową MessageImprint SHA-256 — podpis X.509 TSA "
+    "nie jest weryfikowany lokalnie."
+)
+
+_HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
+class OperationCancelledError(RuntimeError):
+    """Raised cleanly when a background operation is cancelled via `cancel_event`."""
+
+
+def _parse_semver_tuple(version_str: str) -> Tuple[int, int, int]:
+    match = re.match(r"^\s*(\d+)\.(\d+)\.(\d+)", str(version_str or ""))
+    if not match:
+        raise RuntimeError(f"Unparseable veritas_lite version string: {version_str!r}")
+    return int(match.group(1)), int(match.group(2)), int(match.group(3))
+
+
+def require_veritas_lite_v113():
+    """Ensure Layer 1 `veritas_lite>=1.1.3,<2.0.0` is loaded and return the module."""
+    mod = ensure_veritas_lite()
+    ver_str = getattr(mod, "__version__", "")
+    ver_tuple = _parse_semver_tuple(ver_str)
+    if ver_tuple < _MIN_VERSION or ver_tuple[0] >= _MAX_MAJOR:
+        raise RuntimeError(
+            f"Veritas Notary Widget requires veritas-lite>=1.1.3,<2.0.0, found {ver_str!r}"
+        )
+    return mod
+
+
+# Resolve Layer 1 engine once on module import and bind canonical primitives.
+_vl = require_veritas_lite_v113()
+
+from veritas_lite._json_strict import strict_json_load_file, strict_json_loads  # noqa: E402
+from veritas_lite.audit_trail import VeritasAuditTrail  # noqa: E402
+from veritas_lite.crypto_core import (  # noqa: E402
+    KEY_TYPE_BIP340_UNTWEAKED,
+    derive_veritas_signing_key,
+    generate_signing_keypair,
+    xonly_pubkey_from_privkey,
+)
+from veritas_lite.timestamp_engine import (  # noqa: E402
+    EPOCH_MERKLE_SPEC,
+    build_epoch_batch,
+    build_rfc3161_timestamp_req,
+    compute_file_sha256,
+    verify_epoch_batch,
+    verify_rfc3161_digest,
+)
+from veritas_lite.veritas_ai_bundle import (  # noqa: E402
+    BUNDLE_SIG_SCHEME_V1,
+    build_ai_bundle,
+    compute_bundle_digest,
+    write_ai_bundle,
+)
+from veritas_lite.veritas_ai_receipt import (  # noqa: E402
+    build_receipt_markdown,
+    write_receipt,
+)
+from veritas_lite.veritas_ai_verify import (  # noqa: E402
+    classify_epistemic_mass,
+    resolve_identity_pubkey,
+    verify_bundle_dict,
+)
+from veritas_lite.veritas_check import check_file  # noqa: E402
+from veritas_lite.veritas_engine import (  # noqa: E402
+    UNVERIFIED_CONTENT_NOTICE,
+    build_epoch_op_return_script,
+)
+from veritas_lite.veritas_iteration_loop import (  # noqa: E402
+    load_chain_jsonl,
+    verify_chain_jsonl,
+)
+from veritas_lite.veritas_manifest import (  # noqa: E402
+    build_manifest,
+    write_manifest,
+)
+
+
+def _check_cancel(cancel_event: Optional[threading.Event]) -> None:
+    if cancel_event is not None and cancel_event.is_set():
+        raise OperationCancelledError("Operacja została anulowana przez użytkownika.")
+
+
+def _norm_opt_path(value: Optional[Union[str, os.PathLike]]) -> Optional[str]:
+    """Normalize an optional str/PathLike into a stripped string or None."""
+    if value is None:
+        return None
+    text = os.fspath(value)
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", errors="surrogateescape")
+    text = str(text).strip()
+    return text or None
+
+
+def _ensure_safe_output_path(path: Path, overwrite: bool) -> None:
+    if path.exists():
+        if path.is_dir():
+            raise IsADirectoryError(f"Ścieżka docelowa jest katalogiem: {path}")
+        if not overwrite:
+            raise FileExistsError(
+                f"Plik docelowy już istnieje (nadpisanie wymaga potwierdzenia): {path}"
+            )
+
+
+def _atomic_write_bytes(
+    path: Path,
+    payload: bytes,
+    *,
+    mode: int = 0o644,
+    overwrite: bool = False,
+) -> str:
+    """Atomically write bytes via temp file in same directory + fsync + os.replace."""
+    _ensure_safe_output_path(path, overwrite=overwrite)
+    out_abs = path.resolve()
+    parent = out_abs.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = parent / f".{out_abs.name}.{secrets.token_hex(8)}.tmp"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    try:
+        fd = os.open(str(tmp_path), flags, mode)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            os.chmod(str(tmp_path), mode)
+        except OSError:
+            pass
+        os.replace(str(tmp_path), str(out_abs))
+    except Exception:
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except OSError:
+            pass
+        raise
+    return str(out_abs)
+
+
+def _atomic_write_json(
+    path: Path,
+    obj: Mapping[str, Any],
+    *,
+    mode: int = 0o644,
+    overwrite: bool = False,
+) -> str:
+    raw = (json.dumps(obj, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
+    return _atomic_write_bytes(path, raw, mode=mode, overwrite=overwrite)
+
+
+def _parse_privkey_hex(privkey_hex: str) -> bytes:
+    raw = str(privkey_hex or "").strip()
+    if raw.startswith("0x") or raw.startswith("0X"):
+        raw = raw[2:]
+    if not _HEX64_RE.match(raw):
+        raise ValueError("Klucz prywatny musi mieć dokładnie 64 znaki szesnastkowe (32 bajty).")
+    return bytes.fromhex(raw)
+
+
+def _extract_epistemic_mass_view(bundle: Mapping[str, Any]) -> Optional["EpistemicMassView"]:
+    em = bundle.get("epistemic_mass")
+    if not isinstance(em, Mapping):
+        return None
+    irrev = em.get("m_irreversibility")
+    verif = em.get("m_verifiability")
+    if not isinstance(irrev, Mapping) or not isinstance(verif, Mapping):
+        return None
+
+    raw_score = irrev.get("score")
+    score_val: Optional[float]
+    if isinstance(raw_score, bool) or not isinstance(raw_score, (int, float)):
+        score_val = None
+    else:
+        score_val = float(raw_score)
+
+    def _safe_int(val: Any) -> int:
+        if isinstance(val, bool) or not isinstance(val, int):
+            return 0
+        return val
+
+    irrev_view = IrreversibilityView(
+        score=score_val,
+        confirmations_btc=_safe_int(irrev.get("confirmations_btc", 0)),
+        fee_sats=_safe_int(irrev.get("fee_sats", 0)),
+        fidelity_bond_sats=_safe_int(irrev.get("fidelity_bond_sats", 0)),
+        params_version=str(irrev.get("params_version") or "brak"),
+        disclaimer=IRREVERSIBILITY_DISCLAIMER,
+    )
+
+    state = str(verif.get("state") or "INVALID").strip()
+    mechanism = str(verif.get("mechanism") or "none").strip()
+    evidence_ref = str(verif.get("evidence_ref") or "none").strip()
+
+    signers: List[str] = []
+    for key_field in ("verifier_pubkeys", "quorum_pubkeys"):
+        raw_list = verif.get(key_field)
+        if isinstance(raw_list, list):
+            for item in raw_list:
+                if isinstance(item, str) and item.strip():
+                    signers.append(item.strip().lower())
+    chal_pk = verif.get("challenger_pubkey")
+    if isinstance(chal_pk, str) and chal_pk.strip():
+        signers.append(chal_pk.strip().lower())
+
+    notice = str(verif.get("notice") or "").strip()
+    if state == "UNVERIFIED" and not notice:
+        notice = UNVERIFIED_CONTENT_NOTICE
+
+    verif_view = VerifiabilityView(
+        state=state,
+        mechanism=mechanism,
+        evidence_ref=evidence_ref,
+        verified_signers=tuple(dict.fromkeys(signers)),
+        notice=notice,
+    )
+    return EpistemicMassView(irreversibility=irrev_view, verifiability=verif_view)
+
+
+@dataclass(frozen=True)
+class IrreversibilityView:
+    """Axis 1 of M_E: commitment revision-cost ordering index (NEVER semantic truth)."""
+
+    score: Optional[float]
+    confirmations_btc: int
+    fee_sats: int
+    fidelity_bond_sats: int
+    params_version: str
+    disclaimer: str = IRREVERSIBILITY_DISCLAIMER
+
+
+@dataclass(frozen=True)
+class VerifiabilityView:
+    """Axis 2 of M_E: discrete external verification state."""
+
+    state: str
+    mechanism: str
+    evidence_ref: str
+    verified_signers: Tuple[str, ...]
+    notice: str
+
+
+@dataclass(frozen=True)
+class EpistemicMassView:
+    """Orthogonal two-axis M_E presentation model (scalar truth strictly forbidden)."""
+
+    irreversibility: IrreversibilityView
+    verifiability: VerifiabilityView
+
+
+@dataclass(frozen=True)
+class KeyInfo:
+    """Public metadata for an untweaked BIP-340 signing key (never holds privkey_hex)."""
+
+    pubkey_xonly: str
+    key_type: str
+    derivation_path: Optional[str] = None
+    source_path: Optional[str] = None
+    domain_note: str = KEY_DOMAIN_NOTE
+
+
+@dataclass(frozen=True)
+class SealResult:
+    """Structured output of sealing a single file or frozen directory manifest."""
+
+    target_path: str
+    is_directory: bool
+    manifest_path: Optional[str]
+    manifest_file_count: Optional[int]
+    manifest_root_sha256: Optional[str]
+    bundle_path: str
+    bundle_digest: str
+    content_sha256: str
+    content_blake2b: str
+    seal_id: str
+    signature_scheme: str
+    signer_pubkey: Optional[str]
+    receipt_path: Optional[str]
+    receipt_markdown: Optional[str]
+    epistemic_mass: EpistemicMassView
+
+
+@dataclass(frozen=True)
+class VerifyResult:
+    """Fail-closed inspection verdict for a `veritas_ai_bundle_v1` file."""
+
+    ok: bool
+    verdict: str
+    bundle_path: str
+    content_path: Optional[str]
+    errors: Tuple[str, ...]
+    notes: Tuple[str, ...]
+    warnings: Tuple[str, ...]
+    epistemic_mass_status: str
+    epistemic_mass: Optional[EpistemicMassView]
+    bundle_digest: Optional[str]
+    signature_scheme: Optional[str]
+    signer_pubkey: Optional[str]
+    check_v1_ok: Optional[bool]
+    check_v1_reason: Optional[str]
+
+
+@dataclass(frozen=True)
+class BatchResult:
+    """Result of building or verifying an RFC 6962 `veritas_epoch_batch_v1`."""
+
+    batch_path: Optional[str]
+    leaf_count: int
+    merkle_spec: str
+    merkle_root_sha256: str
+    ots_target_digest_sha256: str
+    op_return_hex: str
+    op_return_bytes: int
+    verified_ok: bool
+    verify_errors: Tuple[str, ...]
+    checked_leaf: Optional[str] = None
+    leaf_included: Optional[bool] = None
+
+
+@dataclass(frozen=True)
+class Rfc3161Result:
+    """Result of Tier 3 RFC 3161 `.tsq` generation or local imprint check."""
+
+    action: str
+    ok: bool
+    file_sha256: str
+    tsq_path: str
+    note: str
+    disclaimer: str = RFC3161_DISCLAIMER
+
+
+@dataclass(frozen=True)
+class ChainAuditResult:
+    """Fail-closed audit result for `veritas_flight_recorder_v1` or `VeritasAuditTrail`."""
+
+    chain_type: str
+    path: str
+    ok: bool
+    verdict: str
+    count: int
+    message: str
+    expected_pubkey: Optional[str]
+    require_signatures: bool
+    strict: bool
+    preview_rows: Tuple[Dict[str, Any], ...]
+
+
+class NotaryController:
+    """Thin, fail-closed controller delegating 100% of crypto & parsing to `veritas_lite>=1.1.3`."""
+
+    def __init__(self) -> None:
+        self.engine_version: str = require_veritas_lite_v113().__version__
+
+    # ── A. Seal / Notarize (File or Directory) ────────────────────────────────
+    def seal_target(
+        self,
+        target_path: str,
+        *,
+        output_dir: Optional[str] = None,
+        ai_claim: str = "",
+        privkey_hex: Optional[str] = None,
+        export_receipt: bool = False,
+        overwrite: bool = False,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> SealResult:
+        """Freeze a directory (`veritas_manifest_v1`) or single file into a signed `veritas_ai_bundle_v1`."""
+        _check_cancel(cancel_event)
+        target = Path(target_path).expanduser().resolve()
+        if not target.exists():
+            raise FileNotFoundError(f"Ścieżka źródłowa nie istnieje: {target}")
+
+        out_root = Path(output_dir).expanduser().resolve() if output_dir else target.parent
+        out_root.mkdir(parents=True, exist_ok=True)
+
+        priv_bytes: Optional[bytes] = None
+        if privkey_hex is not None and privkey_hex.strip():
+            priv_bytes = _parse_privkey_hex(privkey_hex)
+
+        is_dir = target.is_dir()
+        manifest_path: Optional[Path] = None
+        manifest_file_count: Optional[int] = None
+        manifest_root: Optional[str] = None
+
+        if is_dir:
+            base_name = target.name or "directory"
+            manifest_path = out_root / f"{base_name}.manifest.json"
+            bundle_path = out_root / f"{base_name}.bundle.json"
+            receipt_path = out_root / f"{base_name}.receipt.md" if export_receipt else None
+        else:
+            manifest_path = None
+            bundle_path = out_root / f"{target.name}.bundle.json"
+            receipt_path = out_root / f"{target.name}.receipt.md" if export_receipt else None
+
+        # Pre-check all destination paths before writing any file (atomic fail-closed UX).
+        if manifest_path is not None:
+            _ensure_safe_output_path(manifest_path, overwrite=overwrite)
+        _ensure_safe_output_path(bundle_path, overwrite=overwrite)
+        if receipt_path is not None:
+            _ensure_safe_output_path(receipt_path, overwrite=overwrite)
+
+        _check_cancel(cancel_event)
+        if is_dir:
+            manifest = build_manifest(str(target))
+            _check_cancel(cancel_event)
+            write_manifest(manifest, str(manifest_path))
+            manifest_file_count = int(manifest["file_count"])
+            manifest_root = str(manifest["root_sha256"])
+            content_for_bundle = manifest_path
+        else:
+            content_for_bundle = target
+
+        _check_cancel(cancel_event)
+        bundle = build_ai_bundle(
+            content_path=str(content_for_bundle),
+            ai_claim=ai_claim or "",
+            sign_privkey=priv_bytes,
+        )
+        _check_cancel(cancel_event)
+        write_ai_bundle(bundle, str(bundle_path))
+
+        b_digest = compute_bundle_digest(bundle)
+        sigs = bundle.get("signatures") if isinstance(bundle.get("signatures"), Mapping) else {}
+        sig_scheme = str(sigs.get("scheme") or ("unsigned" if not sigs.get("schnorr_hex") else "legacy"))
+        signer_pub = str(sigs.get("pubkey") or "").strip().lower() or None
+
+        receipt_md: Optional[str] = None
+        receipt_out_str: Optional[str] = None
+        if receipt_path is not None:
+            _check_cancel(cancel_event)
+            receipt_md = build_receipt_markdown(
+                bundle,
+                bundle_path=str(bundle_path),
+                content_path=str(content_for_bundle),
+                content_sha256_live=str(bundle.get("content_sha256") or ""),
+            )
+            receipt_out_str = write_receipt(
+                bundle,
+                str(receipt_path),
+                bundle_path=str(bundle_path),
+                content_path=str(content_for_bundle),
+                content_sha256_live=str(bundle.get("content_sha256") or ""),
+            )
+
+        em_view = _extract_epistemic_mass_view(bundle)
+        if em_view is None:
+            raise RuntimeError("Nieprawidłowa struktura epistemic_mass zwrócona przez veritas_lite.")
+
+        seal_obj = bundle.get("seal") if isinstance(bundle.get("seal"), Mapping) else {}
+        return SealResult(
+            target_path=str(target),
+            is_directory=is_dir,
+            manifest_path=str(manifest_path) if manifest_path is not None else None,
+            manifest_file_count=manifest_file_count,
+            manifest_root_sha256=manifest_root,
+            bundle_path=str(bundle_path),
+            bundle_digest=b_digest,
+            content_sha256=str(bundle.get("content_sha256") or ""),
+            content_blake2b=str(bundle.get("content_blake2b") or ""),
+            seal_id=str(seal_obj.get("seal_id") or ""),
+            signature_scheme=sig_scheme,
+            signer_pubkey=signer_pub,
+            receipt_path=receipt_out_str,
+            receipt_markdown=receipt_md,
+            epistemic_mass=em_view,
+        )
+
+    # ── B. Verify / Audit (Fail-Closed Inspector) ─────────────────────────────
+    def verify_bundle(
+        self,
+        bundle_path: str,
+        *,
+        content_path: Optional[str] = None,
+        require_signature: bool = True,
+        require_envelope_signature: bool = True,
+        require_canonical_mass: bool = True,
+        run_check_v1: bool = False,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> VerifyResult:
+        """Strictly parse and fail-closed verify a `veritas_ai_bundle_v1` JSON file."""
+        _check_cancel(cancel_event)
+        b_path = Path(os.fspath(bundle_path)).expanduser().resolve()
+        c_path_str: Optional[str] = None
+        norm_content = _norm_opt_path(content_path)
+        if norm_content is not None:
+            c_path_str = str(Path(norm_content).expanduser().resolve())
+
+        try:
+            bundle = strict_json_load_file(b_path)
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
+            check_ok: Optional[bool] = False if run_check_v1 else None
+            check_reason: Optional[str] = None
+            if run_check_v1:
+                check_ok, check_reason = check_file(str(b_path))
+            return VerifyResult(
+                ok=False,
+                verdict="FAIL",
+                bundle_path=str(b_path),
+                content_path=c_path_str,
+                errors=(f"Błąd ścisłego parsowania JSON: {exc}",),
+                notes=(),
+                warnings=(),
+                epistemic_mass_status="INVALID",
+                epistemic_mass=None,
+                bundle_digest=None,
+                signature_scheme=None,
+                signer_pubkey=None,
+                check_v1_ok=check_ok,
+                check_v1_reason=check_reason,
+            )
+
+        _check_cancel(cancel_event)
+        if not isinstance(bundle, dict):
+            check_ok = False if run_check_v1 else None
+            check_reason = "SCHEMA" if run_check_v1 else None
+            return VerifyResult(
+                ok=False,
+                verdict="FAIL",
+                bundle_path=str(b_path),
+                content_path=c_path_str,
+                errors=("Bundle JSON musi być obiektem.",),
+                notes=(),
+                warnings=(),
+                epistemic_mass_status="INVALID",
+                epistemic_mass=None,
+                bundle_digest=None,
+                signature_scheme=None,
+                signer_pubkey=None,
+                check_v1_ok=check_ok,
+                check_v1_reason=check_reason,
+            )
+
+        errs, notes = verify_bundle_dict(
+            bundle,
+            content_path=c_path_str,
+            require_signature=bool(require_signature),
+            require_envelope_signature=bool(require_envelope_signature),
+            require_canonical_mass=bool(require_canonical_mass),
+        )
+
+        warnings: List[str] = []
+        sigs = bundle.get("signatures") if isinstance(bundle.get("signatures"), Mapping) else {}
+        sig_scheme: Optional[str] = None
+        signer_pub: Optional[str] = None
+        if isinstance(sigs, Mapping):
+            raw_scheme = str(sigs.get("scheme") or "").strip()
+            has_sig_hex = bool(sigs.get("schnorr_hex"))
+            if has_sig_hex and not raw_scheme:
+                sig_scheme = "legacy-content-sha256"
+                warnings.append(
+                    "OSTRZEŻENIE LEGACY: podpis obejmuje wyłącznie content_sha256 (brak schematu "
+                    f"{BUNDLE_SIG_SCHEME_V1}); pola ai_claim/identity/seal nie są objęte pełną kopertą."
+                )
+            elif raw_scheme:
+                sig_scheme = raw_scheme
+            else:
+                sig_scheme = "unsigned"
+            pk_val = str(sigs.get("pubkey") or "").strip().lower()
+            signer_pub = pk_val or None
+
+        for note in notes:
+            if "legacy" in note.lower() and note not in warnings:
+                warnings.append(note)
+
+        if signer_pub is None and isinstance(bundle.get("identity"), Mapping):
+            ident_pk, ident_errs = resolve_identity_pubkey(bundle.get("identity"))
+            if not ident_errs and ident_pk:
+                signer_pub = ident_pk
+
+        try:
+            b_digest: Optional[str] = compute_bundle_digest(bundle)
+        except (ValueError, TypeError):
+            b_digest = None
+
+        em_status = classify_epistemic_mass(bundle)
+        em_view = _extract_epistemic_mass_view(bundle)
+
+        check_ok_val: Optional[bool] = None
+        check_reason_val: Optional[str] = None
+        if run_check_v1:
+            _check_cancel(cancel_event)
+            check_ok_val, check_reason_val = check_file(str(b_path))
+            if not check_ok_val:
+                errs = list(errs) + [f"CHECK-V1 FAIL: {check_reason_val or 'SCHEMA'}"]
+
+        ok = len(errs) == 0
+        return VerifyResult(
+            ok=ok,
+            verdict="OK" if ok else "FAIL",
+            bundle_path=str(b_path),
+            content_path=c_path_str,
+            errors=tuple(errs),
+            notes=tuple(notes),
+            warnings=tuple(warnings),
+            epistemic_mass_status=em_status,
+            epistemic_mass=em_view,
+            bundle_digest=b_digest,
+            signature_scheme=sig_scheme,
+            signer_pubkey=signer_pub,
+            check_v1_ok=check_ok_val,
+            check_v1_reason=check_reason_val,
+        )
+
+    # ── D. Key Manager (Hard Domain Separation m/8374' vs m/86') ──────────────
+    def generate_keypair(self) -> Tuple[KeyInfo, str]:
+        """Generate a fresh CSPRNG untweaked BIP-340 signing keypair via `veritas_lite`."""
+        doc = generate_signing_keypair()
+        info = KeyInfo(
+            pubkey_xonly=str(doc["pubkey_xonly"]).lower(),
+            key_type=str(doc["key_type"]),
+            derivation_path=None,
+            source_path=None,
+            domain_note=KEY_DOMAIN_NOTE,
+        )
+        return info, str(doc["privkey_hex"]).lower()
+
+    def derive_keypair(
+        self,
+        seed_hex: str,
+        *,
+        account: int = 0,
+        role: int = 0,
+        index: int = 0,
+    ) -> Tuple[KeyInfo, str]:
+        """Derive a domain-separated untweaked BIP-340 key at `m/8374'/0'/<account>'/<role>/<index>`."""
+        raw = str(seed_hex or "").strip()
+        if raw.startswith("0x") or raw.startswith("0X"):
+            raw = raw[2:]
+        try:
+            seed_bytes = bytes.fromhex(raw)
+        except ValueError as exc:
+            raise ValueError(f"Nieprawidłowy seed hex: {exc}") from exc
+
+        doc = derive_veritas_signing_key(
+            seed_bytes,
+            account=account,
+            role=role,
+            index=index,
+            include_secret=True,
+        )
+        info = KeyInfo(
+            pubkey_xonly=str(doc["pubkey_xonly"]).lower(),
+            key_type=str(doc["key_type"]),
+            derivation_path=str(doc.get("path") or ""),
+            source_path=None,
+            domain_note=KEY_DOMAIN_NOTE,
+        )
+        return info, str(doc["privkey_hex"]).lower()
+
+    def save_key_file(
+        self,
+        key_info: KeyInfo,
+        privkey_hex: str,
+        out_path: str,
+        *,
+        overwrite: bool = False,
+    ) -> str:
+        """Atomically persist a `bip340-untweaked-xonly` key file with `0o600` permissions on POSIX."""
+        if key_info.key_type != KEY_TYPE_BIP340_UNTWEAKED:
+            raise ValueError(
+                f"Nieobsługiwany key_type={key_info.key_type!r}; dozwolony wyłącznie {KEY_TYPE_BIP340_UNTWEAKED!r}."
+            )
+        priv_bytes = _parse_privkey_hex(privkey_hex)
+        derived_pub = xonly_pubkey_from_privkey(priv_bytes).hex()
+        if derived_pub != key_info.pubkey_xonly.strip().lower():
+            raise ValueError("Niespójność klucza: pubkey_xonly nie odpowiada privkey_hex.")
+
+        payload: Dict[str, Any] = {
+            "key_type": KEY_TYPE_BIP340_UNTWEAKED,
+            "pubkey_xonly": derived_pub,
+            "privkey_hex": priv_bytes.hex(),
+        }
+        if key_info.derivation_path:
+            payload["path"] = key_info.derivation_path
+
+        return _atomic_write_json(
+            Path(out_path).expanduser(),
+            payload,
+            mode=0o600,
+            overwrite=overwrite,
+        )
+
+    def load_key_file(self, path: str) -> Tuple[KeyInfo, str]:
+        """Strictly load a key JSON, rejecting alias mismatches, bad key_type, or bad privkey."""
+        key_path = Path(path).expanduser().resolve()
+        doc = strict_json_load_file(key_path)
+        if not isinstance(doc, dict):
+            raise ValueError("Plik klucza musi być obiektem JSON.")
+
+        raw_kt = doc.get("key_type")
+        if raw_kt is not None and str(raw_kt).strip() != KEY_TYPE_BIP340_UNTWEAKED:
+            raise ValueError(
+                f"Odrzucono klucz o key_type={raw_kt!r} (wymagany {KEY_TYPE_BIP340_UNTWEAKED!r}; "
+                "klucze m/86' Taproot nie mogą podpisywać bundli)."
+            )
+
+        resolved_pub, ident_errs = resolve_identity_pubkey(doc)
+        if ident_errs:
+            raise ValueError("; ".join(ident_errs))
+
+        priv_hex = doc.get("privkey_hex")
+        if not isinstance(priv_hex, str) or not priv_hex.strip():
+            raise ValueError("Plik klucza nie zawiera pola privkey_hex.")
+        priv_bytes = _parse_privkey_hex(priv_hex)
+        derived_pub = xonly_pubkey_from_privkey(priv_bytes).hex()
+
+        if resolved_pub is not None and resolved_pub != derived_pub:
+            raise ValueError(
+                f"Niespójność klucza: pubkey_xonly ({resolved_pub[:16]}...) != klucz wynikający z privkey_hex ({derived_pub[:16]}...)."
+            )
+
+        path_val = doc.get("path") if doc.get("path") is not None else doc.get("derivation_path")
+        derivation_path = str(path_val).strip() if isinstance(path_val, str) and path_val.strip() else None
+        for candidate_path in (doc.get("path"), doc.get("derivation_path")):
+            if isinstance(candidate_path, str):
+                cp = candidate_path.strip().lower()
+                if cp.startswith("m/86'") or cp.startswith("86'") or "/86'/" in cp:
+                    raise ValueError(
+                        "Odrzucono ścieżkę m/86': klucze BIP-86 służą wyłącznie do Fidelity Bond UTXO, nie do podpisywania."
+                    )
+
+        info = KeyInfo(
+            pubkey_xonly=derived_pub,
+            key_type=KEY_TYPE_BIP340_UNTWEAKED,
+            derivation_path=derivation_path,
+            source_path=str(key_path),
+            domain_note=KEY_DOMAIN_NOTE,
+        )
+        return info, priv_bytes.hex()
+
+    # ── E1. Epoch Batching & Anchoring (Tier 1 OTS / Tier 2 VRT1 / Tier 3 RFC3161) ──
+    def create_epoch_batch(
+        self,
+        *,
+        chain_path: Optional[str] = None,
+        bundle_paths: Sequence[str] = (),
+        leaf_digests: Sequence[str] = (),
+        epoch_label: str = "",
+        require_signatures: bool = True,
+        require_envelope_signature: bool = True,
+        require_canonical_mass: bool = True,
+        out_path: Optional[str] = None,
+        overwrite: bool = False,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> BatchResult:
+        """Build, verify, and optionally save an RFC 6962 `veritas_epoch_batch_v1` with `37 B` `VRT1` OP_RETURN."""
+        _check_cancel(cancel_event)
+        if out_path:
+            _ensure_safe_output_path(Path(out_path).expanduser(), overwrite=overwrite)
+
+        clean_chain = _norm_opt_path(chain_path)
+        clean_bundles = [str(Path(os.fspath(p)).expanduser().resolve()) for p in bundle_paths if _norm_opt_path(p)]
+        clean_digests = [str(d).strip() for d in leaf_digests if str(d).strip()]
+
+        batch_doc = build_epoch_batch(
+            chain_path=str(Path(clean_chain).expanduser().resolve()) if clean_chain else None,
+            bundle_paths=clean_bundles,
+            leaf_digests=clean_digests,
+            epoch_label=epoch_label,
+            require_signatures=bool(require_signatures),
+            require_envelope_signature=bool(require_envelope_signature),
+            require_canonical_mass=bool(require_canonical_mass),
+        )
+        _check_cancel(cancel_event)
+
+        ok, errs = verify_epoch_batch(batch_doc)
+        if not ok:
+            raise ValueError(f"Wewnętrzna weryfikacja batcha nie powiodła się: {'; '.join(errs)}")
+
+        root_hex = str(batch_doc["merkle_root_sha256"])
+        op_return_script = build_epoch_op_return_script(root_hex, dual_combiner=False)
+        op_return_hex = op_return_script.hex()
+        if op_return_hex != str(batch_doc.get("sovereign_op_return_hex") or "").lower():
+            raise RuntimeError("Niespójność skryptu VRT1 OP_RETURN względem merkle_root_sha256.")
+
+        saved_path: Optional[str] = None
+        if out_path:
+            saved_path = _atomic_write_json(
+                Path(out_path).expanduser(),
+                batch_doc,
+                mode=0o644,
+                overwrite=overwrite,
+            )
+
+        return BatchResult(
+            batch_path=saved_path,
+            leaf_count=int(batch_doc["leaf_count"]),
+            merkle_spec=str(batch_doc.get("merkle_spec") or EPOCH_MERKLE_SPEC),
+            merkle_root_sha256=root_hex,
+            ots_target_digest_sha256=str(batch_doc["ots_target_digest_sha256"]),
+            op_return_hex=op_return_hex,
+            op_return_bytes=len(op_return_script),
+            verified_ok=True,
+            verify_errors=(),
+        )
+
+    def verify_epoch_batch_file(
+        self,
+        batch_path: str,
+        *,
+        expected_leaf_sha256: Optional[str] = None,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> BatchResult:
+        """Strictly load and fail-closed verify an epoch batch JSON and optional leaf inclusion."""
+        _check_cancel(cancel_event)
+        b_path = Path(batch_path).expanduser().resolve()
+        exp_leaf = (
+            expected_leaf_sha256.strip().lower()
+            if isinstance(expected_leaf_sha256, str) and expected_leaf_sha256.strip()
+            else None
+        )
+        try:
+            batch_doc = strict_json_load_file(b_path)
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
+            return BatchResult(
+                batch_path=str(b_path),
+                leaf_count=0,
+                merkle_spec="",
+                merkle_root_sha256="",
+                ots_target_digest_sha256="",
+                op_return_hex="",
+                op_return_bytes=0,
+                verified_ok=False,
+                verify_errors=(f"Błąd ścisłego parsowania JSON: {exc}",),
+                checked_leaf=exp_leaf,
+                leaf_included=False if exp_leaf else None,
+            )
+
+        _check_cancel(cancel_event)
+        ok, errs = verify_epoch_batch(batch_doc, expected_leaf_sha256=exp_leaf)
+        is_dict = isinstance(batch_doc, dict)
+        op_hex = str(batch_doc.get("sovereign_op_return_hex") or "") if is_dict else ""
+        op_bytes = len(op_hex) // 2 if len(op_hex) % 2 == 0 else 0
+
+        return BatchResult(
+            batch_path=str(b_path),
+            leaf_count=int(batch_doc.get("leaf_count") or 0) if is_dict and isinstance(batch_doc.get("leaf_count"), int) else 0,
+            merkle_spec=str(batch_doc.get("merkle_spec") or "") if is_dict else "",
+            merkle_root_sha256=str(batch_doc.get("merkle_root_sha256") or "") if is_dict else "",
+            ots_target_digest_sha256=str(batch_doc.get("ots_target_digest_sha256") or "") if is_dict else "",
+            op_return_hex=op_hex,
+            op_return_bytes=op_bytes,
+            verified_ok=ok,
+            verify_errors=tuple(errs),
+            checked_leaf=exp_leaf,
+            leaf_included=(ok if exp_leaf is not None else None),
+        )
+
+    def generate_rfc3161_request(
+        self,
+        file_path: str,
+        out_tsq_path: str,
+        *,
+        nonce: Optional[int] = None,
+        overwrite: bool = False,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> Rfc3161Result:
+        """Generate a DER RFC 3161 `.tsq` request via `veritas_lite.timestamp_engine`."""
+        _check_cancel(cancel_event)
+        src = Path(file_path).expanduser().resolve()
+        if not src.is_file():
+            raise FileNotFoundError(f"Plik źródłowy nie istnieje: {src}")
+        dst = Path(out_tsq_path).expanduser()
+        _ensure_safe_output_path(dst, overwrite=overwrite)
+
+        digest_hex = compute_file_sha256(str(src))
+        _check_cancel(cancel_event)
+        tsq_bytes = build_rfc3161_timestamp_req(bytes.fromhex(digest_hex), nonce=nonce)
+        saved = _atomic_write_bytes(dst, tsq_bytes, mode=0o644, overwrite=overwrite)
+        return Rfc3161Result(
+            action="generate_tsq",
+            ok=True,
+            file_sha256=digest_hex,
+            tsq_path=saved,
+            note=f"Wygenerowano żądanie ASN.1 DER TimeStampReq ({len(tsq_bytes)} B).",
+            disclaimer=RFC3161_DISCLAIMER,
+        )
+
+    def verify_rfc3161_token(
+        self,
+        tsr_path: str,
+        file_path: str,
+        *,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> Rfc3161Result:
+        """Verify byte-level SHA-256 MessageImprint of a `.tsr`/`.tsq` against `file_path`."""
+        _check_cancel(cancel_event)
+        token_p = Path(tsr_path).expanduser().resolve()
+        file_p = Path(file_path).expanduser().resolve()
+        if not token_p.is_file():
+            raise FileNotFoundError(f"Plik RFC 3161 nie istnieje: {token_p}")
+        if not file_p.is_file():
+            raise FileNotFoundError(f"Plik źródłowy nie istnieje: {file_p}")
+
+        digest_hex = compute_file_sha256(str(file_p))
+        _check_cancel(cancel_event)
+        tsr_bytes = token_p.read_bytes()
+        ok, note = verify_rfc3161_digest(tsr_bytes, bytes.fromhex(digest_hex))
+        return Rfc3161Result(
+            action="verify_imprint",
+            ok=bool(ok),
+            file_sha256=digest_hex,
+            tsq_path=str(token_p),
+            note=note,
+            disclaimer=RFC3161_DISCLAIMER,
+        )
+
+    # ── E2. Chain Auditor (Flight Recorder & Audit Trail) ─────────────────────
+    def audit_flight_recorder(
+        self,
+        chain_path: str,
+        *,
+        require_signatures: bool = True,
+        expected_pubkey: Optional[str] = None,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> ChainAuditResult:
+        """Fail-closed audit of a `veritas_flight_recorder_v1` JSONL file.
+
+        In `veritas-lite>=1.1.3`, supplying `expected_pubkey` enforces valid BIP-340
+        signatures fail-closed even when `require_signatures=False`.
+        """
+        _check_cancel(cancel_event)
+        c_path = Path(chain_path).expanduser().resolve()
+        exp_pk = (
+            expected_pubkey.strip().lower()
+            if isinstance(expected_pubkey, str) and expected_pubkey.strip()
+            else None
+        )
+        ok, count, msg = verify_chain_jsonl(
+            str(c_path),
+            require_signatures=bool(require_signatures),
+            expected_pubkey=exp_pk,
+        )
+        _check_cancel(cancel_event)
+        rows: List[Dict[str, Any]] = []
+        if ok:
+            try:
+                for step in load_chain_jsonl(str(c_path)):
+                    rows.append(
+                        {
+                            "index": step.index,
+                            "verifiability": step.verifiability,
+                            "signed": bool(step.schnorr_signature),
+                            "signer_pubkey": step.signer_pubkey or "",
+                            "rolling_hash": step.rolling_hash,
+                            "hypothesis": step.hypothesis,
+                        }
+                    )
+            except Exception:
+                rows = []
+        return ChainAuditResult(
+            chain_type="flight_recorder",
+            path=str(c_path),
+            ok=bool(ok),
+            verdict="OK" if ok else "FAIL",
+            count=int(count),
+            message=str(msg),
+            expected_pubkey=exp_pk,
+            require_signatures=bool(require_signatures),
+            strict=True,
+            preview_rows=tuple(rows),
+        )
+
+    def audit_trail_chain(
+        self,
+        log_path: str,
+        *,
+        require_signatures: bool = True,
+        expected_pubkey: Optional[str] = None,
+        strict: bool = True,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> ChainAuditResult:
+        """Fail-closed audit of a `VeritasAuditTrail` JSONL file."""
+        _check_cancel(cancel_event)
+        l_path = Path(log_path).expanduser().resolve()
+        exp_pk = (
+            expected_pubkey.strip().lower()
+            if isinstance(expected_pubkey, str) and expected_pubkey.strip()
+            else None
+        )
+        res = VeritasAuditTrail.verify_audit_chain(
+            str(l_path),
+            require_signatures=bool(require_signatures),
+            expected_pubkey=exp_pk,
+            strict=bool(strict),
+        )
+        _check_cancel(cancel_event)
+        rows: List[Dict[str, Any]] = []
+        if res.is_valid and l_path.is_file():
+            try:
+                with open(l_path, "r", encoding="utf-8") as handle:
+                    for raw_line in handle:
+                        stripped = raw_line.strip()
+                        if not stripped:
+                            continue
+                        rec = strict_json_loads(stripped)
+                        if isinstance(rec, dict):
+                            rows.append(
+                                {
+                                    "sequence": rec.get("sequence"),
+                                    "event_type": rec.get("event_type", ""),
+                                    "signed": bool(rec.get("schnorr_signature") or rec.get("signature")),
+                                    "signer_pubkey": rec.get("signer_pubkey", ""),
+                                    "entry_hash": rec.get("entry_hash", ""),
+                                    "seal_id": rec.get("seal_id", ""),
+                                }
+                            )
+            except Exception:
+                rows = []
+        return ChainAuditResult(
+            chain_type="audit_trail",
+            path=str(l_path),
+            ok=bool(res.is_valid),
+            verdict="OK" if res.is_valid else "FAIL",
+            count=int(res.verified_count),
+            message=str(res.message),
+            expected_pubkey=exp_pk,
+            require_signatures=bool(require_signatures),
+            strict=bool(strict),
+            preview_rows=tuple(rows),
+        )

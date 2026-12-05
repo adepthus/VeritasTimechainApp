@@ -1,0 +1,87 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "veritas-notary-desktop"
+version = "21.6.0"
+description = "Layer 3 Sovereign Desktop Notary (PDF/media sealing, Hardware Wallet & Air-Gap PSBT, OpenTimestamps/Bitcoin RPC) with optional visual workbench"
+readme = "README.md"
+authors = [
+    { name = "Wojciech Durmaj" }
+]
+license = { text = "Apache-2.0" }
+keywords = [
+    "bitcoin",
+    "timechain",
+    "notary",
+    "taproot",
+    "bip86",
+    "opentimestamps",
+    "rfc3161",
+    "pyqt5",
+    "cryptography"
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Topic :: Security :: Cryptography",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+requires-python = ">=3.9"
+dependencies = [
+    "veritas-lite>=1.1.3,<2.0.0",
+    "PyQt5>=5.15.0",
+    "Pillow>=9.0.0",
+    "cryptography>=3.0.0",
+    "embit>=0.6.0",
+    "requests>=2.25.0",
+    "qrcode[pil]>=7.0",
+    "numpy>=1.20.0",
+    "screeninfo>=0.6.0",
+    "pikepdf>=8.0",
+    "reportlab>=3.6.0",
+    "opentimestamps>=0.4.0",
+    "keyring>=23.0.0",
+    "PySocks>=1.7.1",
+    "websocket-client>=1.4.0",
+]
+
+[project.optional-dependencies]
+# Dev editable override: `pip install -e ../veritas-lite-clean`
+lite = [
+    "veritas-lite>=1.1.3,<2.0.0",
+]
+full = [
+    "opencv-python>=4.5.0",
+    "mss>=6.0.0",
+    "pynput>=1.7.0",
+    "pyperclip>=1.8.0",
+    "soundcard>=0.4.0",
+    "pikepdf>=8.0",
+    "reportlab>=3.6.0",
+    "opentimestamps>=0.4.0",
+    "keyring>=23.0.0",
+    "hwi>=2.3.0",
+    "PyOpenGL>=3.1.5",
+    "z3-solver>=4.13.0",
+]
+test = [
+    "pytest>=7.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/adepthus/VeritasTimechainApp"
+Repository = "https://github.com/adepthus/VeritasTimechainApp"
+Issues = "https://github.com/adepthus/VeritasTimechainApp/issues"
+
+[project.scripts]
+timechain-widget = "timechain_app_qt:main"
+veritas-signer = "sign_and_broadcast:main"
+veritas-notary = "notary_widget:run_notary_widget"

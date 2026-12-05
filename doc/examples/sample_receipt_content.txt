@@ -1,0 +1,2 @@
+Veritas Human Receipt sample content v1
+integrity-only fixture

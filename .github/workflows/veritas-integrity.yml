@@ -1,0 +1,27 @@
+name: Veritas CHECK-V1 Golden Vector Gate
+
+on:
+  push:
+    paths:
+      - "veritas_check.py"
+      - "veritas_engine.py"
+      - "veritas_ai_verify.py"
+      - "test_vectors/**"
+  pull_request:
+
+jobs:
+  check-v1:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install minimal crypto dependency
+        run: python -m pip install --upgrade pip && pip install embit
+      - name: Verify CHECK-V1 golden vector passes
+        run: python veritas_check.py test_vectors/check_v1/golden.json
+      - name: Verify scalar_truth vector fails closed
+        run: "! python veritas_check.py test_vectors/check_v1/scalar_truth.json"
+      - name: Verify legacy_no_mass vector fails closed
+        run: "! python veritas_check.py test_vectors/check_v1/legacy_no_mass.json"

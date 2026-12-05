@@ -1,0 +1,77 @@
+# ==============================================================================
+# Veritas Timechain Widget — Dependency Manifest (Sovereign Edition)
+# ==============================================================================
+
+# --- LAYER 1 HEADLESS CORE (SINGLE SOURCE OF TRUTH) ---
+# Dev local editable override: pip install -e ../veritas-lite-clean
+veritas-lite>=1.1.3,<2.0.0
+
+# --- CORE MANDATORY DEPENDENCIES ---
+# Required for core image and watermark processing
+Pillow>=9.0.0
+
+# --- MODERN GUI ENGINE (PyQt5) ---
+# Required for running the modern glassmorphism PyQt5 application (timechain_app_qt.py)
+PyQt5>=5.15.0
+
+# --- LEGACY GUI FALLBACK (Tkinter) ---
+# Removed from default Windows install (legacy Tkinter fallback only; excluded in timechain.spec):
+# tkinterdnd2>=0.3.0
+
+# --- CAPTURE & VIDEO RECORDING ---
+# Optional: Fast screen capturing engine
+mss>=6.0.0
+# Optional: Required for MP4 video recording
+opencv-python>=4.5.0
+# Optional: Matrix calculations required for video processing
+numpy>=1.20.0
+
+# --- INPUT, CLIPBOARD & SOUND FEEDBACK ---
+# Optional: Global hotkey keyboard listener (triggers captures asynchronously)
+pynput>=1.7.0
+# Optional: Copying hashes/addresses to clipboard
+pyperclip>=1.8.0
+# Removed from default Windows install (native segfault on Windows; sound_engine uses winsound/Rust):
+# simpleaudio>=1.0.0
+# Optional: System-wide audio loopback capture for reactive visualizer presets
+soundcard>=0.4.0
+
+# --- BLOCKCHAIN DATA & GEOMETRY AWARENESS ---
+# Optional: API queries to Mempool.space / Blockchain.info
+requests>=2.25.0
+# Optional: Generates neon QR codes for dynamic watermarking and "About" dialogs
+qrcode[pil]>=7.0
+# Optional: Accurate detection of multiple monitors and coordinate spaces
+screeninfo>=0.6.0
+
+# --- ADVANCED SEALS & TIMECHAIN ANCHORING ---
+# Optional: Modern PDF watermarking, parsing, and sealing
+pikepdf>=8.0
+# Optional: PDF generation and canvas drawing for custom PDF stamps
+reportlab>=3.6.0
+# Optional: L2 timestamping via OpenTimestamps network
+opentimestamps>=0.4.0
+
+# --- CRYPTOGRAPHIC CREDENTIAL STORAGE ---
+# Optional: Secure configuration encryption via Fernet and platform Keyring integration
+cryptography>=3.0.0
+keyring>=23.0.0
+
+# --- CRYPTOGRAPHY & SYMBOLIC ANALYSIS ---
+# Optional: Taproot/Schnorr BIP-340/341/386 signatures and BIP-86 key derivation (veritas_engine.py, sign_and_broadcast.py)
+embit>=0.6.0
+# Optional: Z3 SMT Solver for symbolic verification of ASMP (veritas_engine.py)
+z3-solver>=4.13.0
+
+# --- HARDWARE WALLET & P2P NOSTR GOSSIP ---
+# Optional: Hardware Wallet Interface for Coldcard, Trezor, BitBox02, Ledger, Jade
+hwi>=2.3.0
+# Optional: P2P Gossip & Distributed Verification over Nostr relays (kind: 30078 & 1040)
+websocket-client>=1.4.0
+
+# --- SHADERS & NETWORK SOVEREIGNTY ---
+# Required for 128 Raymarching GLSL Shader Presets
+PyOpenGL>=3.1.5
+# SOCKS5 proxy support for Tor Engine (127.0.0.1:9050)
+PySocks>=1.7.1
+
