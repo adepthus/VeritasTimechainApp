@@ -735,33 +735,80 @@ float starField(vec2 uv, float scale, float t) {
     return smoothstep(rad, 0.0, d) * twinkle * smoothstep(0.72, 0.99, r1);
 }
 
+vec3 acesTone(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
+float ggxD(float ndh, float rough) {
+    float a = rough * rough;
+    float a2 = a * a;
+    float d = ndh * ndh * (a2 - 1.0) + 1.0;
+    return a2 / (3.14159265 * d * d + 0.0001);
+}
+
+vec3 monolithEnv(vec3 r, float t) {
+    // High-contrast cathedral studio HDRI: deep obsidian voids + golden key softboxes + sapphire fill
+    float y = clamp(r.y, -1.0, 1.0);
+    vec3 base = mix(vec3(0.012, 0.015, 0.028), vec3(0.035, 0.055, 0.11), smoothstep(-0.3, 0.7, y));
+    float keyBox = smoothstep(0.68, 0.98, dot(r, normalize(vec3(0.62, 0.68, -0.45))));
+    float rimBox = smoothstep(0.70, 0.99, dot(r, normalize(vec3(-0.78, 0.32, 0.52))));
+    float topStrip = smoothstep(0.92, 0.995, abs(sin(r.x * 5.0 + t * 0.2))) * smoothstep(0.2, 0.85, y);
+    float goldHorizon = exp(-abs(y + 0.08) * 14.0) * (0.45 + 0.55 * smoothstep(-0.5, 0.8, r.z));
+    return base
+        + vec3(1.0, 0.78, 0.36) * keyBox * 2.8
+        + vec3(0.22, 0.74, 1.0) * rimBox * 1.65
+        + vec3(1.0, 0.86, 0.55) * topStrip * 0.85
+        + vec3(0.95, 0.52, 0.12) * goldHorizon * 0.55;
+}
+
 float mapMonolith(vec3 p, float t, out float matId) {
     matId = 0.0;
-    // Floating chamfered obsidian monolith slab
-    vec3 q = p;
-    q.y += sin(t * 0.9) * 0.06;
-    float slab = sdBox3(q, vec3(0.68, 1.02, 0.18)) - 0.045;
-    // Recessed golden border groove
-    float frameGroove = max(abs(sdBox2D(q.xy, vec2(0.56, 0.88))) - 0.018, abs(q.z) - 0.22);
-    // Extruded Bitcoin B relief on both front and back faces
-    float b2d = sdBitcoinB(q.xy * 1.15);
-    float bRelief = max(b2d, abs(q.z) - 0.245);
-    // Orbiting twin golden halo rings
-    vec3 r1 = rotZ(0.45) * rotX(t * 0.65) * q;
-    float ring1 = sdTorus(r1, vec2(1.22, 0.018 + u_bass * 0.01));
-    vec3 r2 = rotZ(-0.55) * rotY(t * 0.48) * q;
-    float ring2 = sdTorus(r2, vec2(1.38, 0.014 + u_treble * 0.008));
+    float bob = sin(t * 0.85) * 0.045;
+    vec3 q = p - vec3(0.0, bob, 0.0);
+
+    // Sculpted chamfered black-obsidian monolith with stepped crown & base
+    float slabMain = sdBox3(q, vec3(0.64, 0.98, 0.175)) - 0.042;
+    float slabStep = sdBox3(q, vec3(0.70, 0.88, 0.125)) - 0.025;
+    float slab = min(slabMain, slabStep);
+    // Subtle concave central medallion niche on both faces
+    float niche = max(length(q.xy) - 0.48, -(abs(q.z) - 0.188));
+    slab = max(slab, -niche);
+
+    // Architectural beveled golden perimeter inlay + corner brackets
+    float frameOuter = max(abs(sdBox2D(q.xy, vec2(0.55, 0.87))) - 0.015, abs(q.z) - 0.222);
+    float frameInner = max(abs(length(q.xy) - 0.485) - 0.014, abs(q.z) - 0.214);
+    float goldFrame = min(frameOuter, frameInner);
+
+    // Deeply sculpted, beveled 3D Bitcoin B emblem protruding from both faces
+    float b2d = sdBitcoinB(q.xy * 1.24);
+    float bRelief = max(b2d - 0.002, abs(q.z) - 0.242) - 0.008;
+
+    // Triple gyroscopic precision rings (gold + platinum-sapphire)
+    vec3 r1 = rotZ(0.42) * rotX(t * 0.55) * q;
+    float notch1 = 0.003 * sin(atan(r1.z, r1.x) * 24.0);
+    float ring1 = sdTorus(r1, vec2(1.18, 0.020 + notch1 + u_bass * 0.008));
+
+    vec3 r2 = rotZ(-0.56) * rotY(t * 0.42) * q;
+    float ring2 = sdTorus(r2, vec2(1.36, 0.015 + u_treble * 0.006));
+
+    vec3 r3 = rotX(1.15) * rotZ(-t * 0.34) * q;
+    float ring3 = sdTorus(r3, vec2(1.52, 0.011));
+
+    // Mirror-polished dark basalt sanctuary floor (y = -1.32)
+    float floorD = p.y + 1.32;
 
     float d = slab;
     if (bRelief < d) { d = bRelief; matId = 1.0; }
-    if (frameGroove < d) { d = frameGroove; matId = 2.0; }
-    if (min(ring1, ring2) < d) { d = min(ring1, ring2); matId = 3.0; }
+    if (goldFrame < d) { d = goldFrame; matId = 2.0; }
+    if (ring1 < d) { d = ring1; matId = 3.0; }
+    if (min(ring2, ring3) < d) { d = min(ring2, ring3); matId = 4.0; }
+    if (floorD < d) { d = floorD; matId = 5.0; }
     return d;
 }
 
 vec3 calcNormal(vec3 p, float t) {
     float m;
-    float epsN = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 12.0, 0.0006, 0.0028) : 0.0022;
+    float epsN = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 10.0, 0.0005, 0.0022) : 0.0018;
     vec2 e = vec2(epsN, 0.0);
     return normalize(vec3(
         mapMonolith(p + e.xyy, t, m) - mapMonolith(p - e.xyy, t, m),
@@ -773,50 +820,84 @@ vec3 calcNormal(vec3 p, float t) {
 float calcMonolithSoftShadow(vec3 ro, vec3 rd, float t) {
     if (u_shadow_rays < 0.5) return 1.0;
     float res = 1.0;
-    float st = 0.03;
+    float st = 0.025;
     float m;
-    for (int i = 0; i < 28; i++) {
+    for (int i = 0; i < 30; i++) {
         float h = mapMonolith(ro + rd * st, t, m);
-        res = min(res, 10.0 * h / st);
-        st += clamp(h, 0.02, 0.22);
-        if (res < 0.02 || st > 3.6) break;
+        res = min(res, 11.0 * h / st);
+        st += clamp(h, 0.018, 0.22);
+        if (res < 0.02 || st > 4.2) break;
     }
-    return clamp(res, 0.14, 1.0);
+    return clamp(res, 0.12, 1.0);
 }
 
 float calcMonolithAO(vec3 p, vec3 n, float t) {
     if (u_raytrace_mode < 0.5) return 1.0;
     float occ = 0.0, sca = 1.0, m;
     for (int i = 0; i < 5; i++) {
-        float hr = 0.02 + 0.055 * float(i);
+        float hr = 0.018 + 0.055 * float(i);
         float dd = mapMonolith(p + n * hr, t, m);
         occ += (hr - dd) * sca;
         sca *= 0.72;
     }
-    return clamp(1.0 - 2.6 * occ, 0.25, 1.0);
+    return clamp(1.0 - 2.9 * occ, 0.22, 1.0);
 }
 
 vec3 shadeMonolithHit(vec3 p, vec3 rd, vec3 n, float matId, float t, float sh, float ao) {
-    vec3 l1 = normalize(vec3(1.6, 2.2, -1.8));
-    vec3 l2 = normalize(vec3(-1.8, -1.0, -1.2));
-    float diff1 = max(dot(n, l1), 0.0) * sh;
-    float diff2 = max(dot(n, l2), 0.0);
-    vec3 h1 = normalize(l1 - rd);
-    float spec = pow(max(dot(n, h1), 0.0), 48.0) * sh;
-    float fres = pow(1.0 - max(dot(n, -rd), 0.0), 3.5);
+    vec3 v = -rd;
+    vec3 l1 = normalize(vec3(1.5, 2.0, -1.7));
+    vec3 l2 = normalize(vec3(-1.9, 0.5, 1.1));
+    float ndv = max(dot(n, v), 0.001);
+    float ndl1 = max(dot(n, l1), 0.0) * sh;
+    float ndl2 = max(dot(n, l2), 0.0);
+    vec3 h1 = normalize(l1 + v);
+    vec3 h2 = normalize(l2 + v);
+    vec3 env = monolithEnv(reflect(rd, n), t);
 
     if (matId < 0.5) {
-        float grid = smoothstep(0.92, 0.99, sin(p.x * 38.0) * sin(p.y * 38.0));
-        vec3 base = vec3(0.04, 0.05, 0.08) + vec3(0.96, 0.58, 0.10) * grid * 0.18;
-        return (base * (0.32 * ao + diff1 * 0.85) + vec3(0.35, 0.65, 0.95) * diff2 * 0.16 * ao)
-            + vec3(1.0, 0.72, 0.25) * spec * 1.1 + vec3(0.98, 0.58, 0.12) * fres * 0.75;
-    } else if (matId < 1.5) {
-        vec3 gold = vec3(1.0, 0.64, 0.08);
-        float pulse = 0.85 + 0.35 * sin(t * 2.5 + p.y * 5.0) + u_beat * 0.45;
-        return gold * (0.58 * ao + diff1 * 0.92) * pulse + vec3(1.0, 0.94, 0.72) * spec * 2.1 + gold * fres * 0.9;
+        // Polished obsidian slab with luminous kintsugi gold micro-circuitry veins
+        float n1 = vNoise3(p * 6.5 + vec3(0.0, 0.0, 1.3));
+        float n2 = vNoise3(p * 14.0 - vec3(2.1, 0.7, 0.0));
+        float vein = smoothstep(0.032, 0.004, abs(n1 - 0.52 + (n2 - 0.5) * 0.18));
+        float pulse = 0.75 + 0.25 * sin(t * 2.2 - p.y * 4.0) + u_beat * 0.45;
+        vec3 f0 = mix(vec3(0.06, 0.07, 0.09), vec3(1.0, 0.78, 0.34), vein);
+        vec3 fres = f0 + (1.0 - f0) * pow(1.0 - ndv, 4.5);
+        float spec1 = ggxD(max(dot(n, h1), 0.0), 0.14) * ndl1 * 0.45;
+        float spec2 = ggxD(max(dot(n, h2), 0.0), 0.22) * ndl2 * 0.22;
+        vec3 albedo = vec3(0.015, 0.019, 0.032);
+        vec3 emissive = vec3(1.0, 0.62, 0.12) * vein * 0.95 * pulse;
+        return albedo * (0.30 * ao + ndl1 * 0.55)
+            + env * fres * (0.95 * ao)
+            + vec3(1.0, 0.84, 0.48) * spec1
+            + vec3(0.32, 0.78, 1.0) * spec2
+            + emissive;
+    } else if (matId < 2.5) {
+        // 24K brushed & beveled sovereign gold emblem + architectural inlay
+        vec3 f0 = vec3(1.0, 0.78, 0.30);
+        vec3 fres = f0 + (1.0 - f0) * pow(1.0 - ndv, 3.8);
+        float rough = (matId < 1.5) ? 0.14 : 0.20;
+        float spec1 = ggxD(max(dot(n, h1), 0.0), rough) * ndl1 * 0.46;
+        float spec2 = ggxD(max(dot(n, h2), 0.0), 0.28) * ndl2 * 0.20;
+        float pulse = 0.96 + 0.22 * sin(t * 2.4 + p.y * 4.5) + u_beat * 0.35;
+        return env * fres * (1.28 * ao) * pulse
+            + vec3(1.0, 0.92, 0.62) * spec1
+            + vec3(0.45, 0.84, 1.0) * spec2
+            + vec3(1.0, 0.66, 0.14) * (0.18 + ndl1 * 0.38) * ao;
+    } else if (matId < 4.5) {
+        // Gyroscopic rings: warm 24K gold (mat 3) vs sapphire-platinum (mat 4)
+        vec3 f0 = (matId < 3.5) ? vec3(1.0, 0.78, 0.32) : vec3(0.58, 0.86, 1.0);
+        vec3 fres = f0 + (1.0 - f0) * pow(1.0 - ndv, 3.8);
+        float spec1 = ggxD(max(dot(n, h1), 0.0), 0.14) * ndl1 * 0.45;
+        vec3 rimGlowCol = (matId < 3.5) ? vec3(1.0, 0.65, 0.16) : vec3(0.18, 0.84, 1.0);
+        return env * fres * (1.10 * ao) + vec3(1.0, 0.94, 0.78) * spec1 + rimGlowCol * (0.42 + u_mid * 0.45);
     }
-    vec3 ringCol = mix(vec3(1.0, 0.58, 0.10), vec3(0.15, 0.88, 1.0), step(2.5, matId) * 0.35);
-    return ringCol * (1.15 * ao + diff1 * 0.7 + u_mid * 0.5) + vec3(1.0, 0.95, 0.8) * spec * 1.6;
+    // Mirror-polished dark basalt sanctuary floor with subtle golden concentric seal rings
+    float rFloor = length(p.xz);
+    float ringPattern = smoothstep(0.025, 0.004, abs(fract(rFloor * 0.85) - 0.5)) * exp(-rFloor * 0.38);
+    float fresF = 0.08 + 0.92 * pow(1.0 - ndv, 4.2);
+    float specF = ggxD(max(dot(n, h1), 0.0), 0.16) * ndl1 * 0.35;
+    vec3 floorBase = vec3(0.012, 0.016, 0.026) * ao * (0.45 + 0.55 * sh);
+    return floorBase + env * fresF * 0.65 * sh + vec3(1.0, 0.76, 0.36) * specF + vec3(1.0, 0.62, 0.16) * ringPattern * 0.45;
 }
 
 void main() {
@@ -824,90 +905,106 @@ void main() {
     float t = (u_freeze_rotation > 0.5) ? 0.0 : u_time * max(0.2, u_speed_mult);
     float glow = max(0.4, u_glow_intensity);
 
-    vec3 ro = vec3(0.0, 0.0, -3.2 / max(0.35, u_scale));
-    vec3 rd = normalize(vec3(uv, 1.35));
-    mat3 camRot = rotY(u_rotation.y + sin(t * 0.42) * 0.55) * rotX(u_rotation.x + sin(t * 0.31) * 0.18);
-    ro = camRot * ro;
-    rd = camRot * rd;
+    // Safe orbital lookAt camera strictly above the basalt mirror floor (y = -1.32)
+    float camYaw = (u_rotation.y - 0.5) * 2.2 + sin(t * 0.36) * 0.48;
+    float camHeight = clamp(0.16 + (u_rotation.x - 0.5) * 1.05 + sin(t * 0.24) * 0.14, -0.78, 1.45);
+    float camDist = 3.85 / max(0.35, u_scale);
+    vec3 ro = vec3(sin(camYaw) * camDist, camHeight, -cos(camYaw) * camDist);
+    vec3 target = vec3(0.0, -0.06, 0.0);
+    vec3 fw = normalize(target - ro);
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    vec3 up = cross(fw, rt);
+    vec3 rd = normalize(fw * 1.48 + rt * uv.x + up * uv.y);
 
-    // Deep obsidian starfield + golden nebula backdrop
-    vec3 bg = mix(vec3(0.015, 0.018, 0.035), vec3(0.07, 0.035, 0.012), exp(-length(uv) * 1.4));
-    float radialRay = pow(max(0.0, cos(atan(uv.y, uv.x) * 8.0 + t * 0.5)), 8.0);
-    bg += vec3(0.95, 0.55, 0.12) * radialRay * exp(-length(uv) * 2.2) * (0.18 + u_bass * 0.25);
+    // Atmospheric obsidian sanctuary sky + volumetric golden god-rays + crisp pinpoint stars
+    vec3 bg = mix(vec3(0.008, 0.012, 0.026), vec3(0.022, 0.036, 0.072), smoothstep(-0.2, 0.75, rd.y));
+    float angBg = atan(uv.y - 0.05, uv.x);
+    float godRay = pow(0.5 + 0.5 * sin(angBg * 7.0 + t * 0.45) * cos(angBg * 3.0 - t * 0.25), 5.0);
+    bg += vec3(1.0, 0.62, 0.16) * godRay * exp(-length(uv) * 1.85) * (0.42 + u_bass * 0.30) * glow;
+    bg += vec3(0.14, 0.56, 0.92) * exp(-length(uv - vec2(-0.55, 0.28)) * 2.4) * 0.22;
+    bg += vec3(0.75, 0.88, 1.0) * starField(uv + vec2(t * 0.008, 0.0), 12.0, t) * 0.55 * smoothstep(-0.08, 0.45, rd.y);
 
-    int maxSteps = (u_raymarch_steps > 1.0) ? int(clamp(u_raymarch_steps, 32.0, 160.0)) : 64;
-    float hitEps = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 4.0, 0.0002, 0.0025) : 0.002;
+    int maxSteps = (u_raymarch_steps > 1.0) ? int(clamp(u_raymarch_steps, 32.0, 160.0)) : 72;
+    float hitEps = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 4.0, 0.0002, 0.0022) : 0.0018;
 
     float dist = 0.0;
     float matId = 0.0;
-    float haloAccum = 0.0;
+    float goldHalo = 0.0;
+    float cyanHalo = 0.0;
     bool hit = false;
     for (int i = 0; i < 160; i++) {
         if (i >= maxSteps) break;
         vec3 p = ro + rd * dist;
         float d = mapMonolith(p, t, matId);
-        if (matId >= 1.0) haloAccum += 0.008 / (0.04 + abs(d));
+        if (matId >= 1.0 && matId <= 3.5) goldHalo += 0.0065 / (0.045 + abs(d));
+        else if (matId > 3.5 && matId < 4.5) cyanHalo += 0.0045 / (0.045 + abs(d));
         if (d < hitEps) { hit = true; break; }
         dist += d * 0.85;
-        if (dist > 8.0) break;
+        if (dist > 11.0) break;
     }
 
     vec3 col = bg;
     if (hit) {
         vec3 p = ro + rd * dist;
         vec3 n = calcNormal(p, t);
-        vec3 l1 = normalize(vec3(1.6, 2.2, -1.8));
+        vec3 l1 = normalize(vec3(1.5, 2.0, -1.7));
         float sh = calcMonolithSoftShadow(p + n * 0.014, l1, t);
         float ao = calcMonolithAO(p, n, t);
         col = shadeMonolithHit(p, rd, n, matId, t, sh, ao);
 
-        // Multi-Bounce Raytraced Reflections on High / Ultra RT GPUs
+        // Multi-Bounce Raytraced Mirror Reflections (rings & monolith reflect in obsidian + basalt floor!)
         if (u_raytrace_mode > 0.5 && u_ray_bounces >= 1.0) {
             int maxB = (u_ray_bounces >= 1.5) ? 2 : 1;
             vec3 rRo = p + n * 0.012;
             vec3 rRd = reflect(rd, n);
-            float reflWeight = (matId < 0.5) ? 0.52 : 0.34;
+            float reflWeight = (matId > 4.5) ? 0.62 : ((matId < 0.5) ? 0.58 : 0.36);
             for (int b = 0; b < 2; b++) {
                 if (b >= maxB) break;
                 float rDist = 0.0;
                 float rMat = 0.0;
                 bool rHit = false;
-                for (int j = 0; j < 44; j++) {
+                for (int j = 0; j < 48; j++) {
                     vec3 rp = rRo + rRd * rDist;
                     float rdVal = mapMonolith(rp, t, rMat);
                     if (rdVal < 0.0025) { rHit = true; break; }
                     rDist += rdVal * 0.88;
-                    if (rDist > 6.0) break;
+                    if (rDist > 7.5) break;
                 }
                 if (rHit) {
                     vec3 rp = rRo + rRd * rDist;
                     vec3 rn = calcNormal(rp, t);
                     vec3 bCol = shadeMonolithHit(rp, rRd, rn, rMat, t, 1.0, 0.88);
-                    col += bCol * reflWeight;
+                    float distFade = exp(-rDist * 0.16);
+                    col += bCol * reflWeight * distFade;
                     rRo = rp + rn * 0.012;
                     rRd = reflect(rRd, rn);
                     reflWeight *= 0.42;
                 } else {
-                    vec3 envR = mix(vec3(0.02, 0.04, 0.09), vec3(0.95, 0.58, 0.14), pow(max(0.0, dot(rRd, l1)), 6.0));
-                    col += envR * reflWeight * 0.45;
+                    col += monolithEnv(rRd, t) * reflWeight * 0.32;
                     break;
                 }
             }
         }
+        // Subtle atmospheric distance mist blending floor smoothly into horizon
+        col = mix(col, bg, smoothstep(4.2, 10.8, dist));
     }
 
-    col += vec3(1.0, 0.56, 0.10) * haloAccum * 0.095 * glow;
-    // Floating golden satoshi dust motes
-    vec2 dustUv = uv * 6.0 + vec2(0.0, -t * 0.25);
+    col += vec3(1.0, 0.58, 0.12) * goldHalo * 0.075 * glow;
+    col += vec3(0.16, 0.82, 1.0) * cyanHalo * 0.060 * glow;
+
+    // Floating bokeh golden motes
+    vec2 dustUv = uv * 5.5 + vec2(0.0, -t * 0.22);
     vec2 id = floor(dustUv);
     vec2 gv = fract(dustUv) - 0.5;
     float rnd = hash21(id);
-    float mote = smoothstep(0.07, 0.0, length(gv - vec2(sin(t + rnd * 6.28), cos(t * 0.8 + rnd * 6.28)) * 0.32));
-    col += vec3(1.0, 0.75, 0.28) * mote * step(0.68, rnd) * 0.75;
+    float mote = smoothstep(0.075, 0.0, length(gv - vec2(sin(t + rnd * 6.28), cos(t * 0.8 + rnd * 6.28)) * 0.32));
+    col += vec3(1.0, 0.78, 0.32) * mote * step(0.68, rnd) * 0.70;
 
+    // Subtle cinematic vignette + ACES Filmic Tone Mapping
+    col *= 1.0 - dot(uv, uv) * 0.16;
     col = hueShift(col, u_hue_shift);
-    col = col / (1.0 + col * 0.32);
-    gl_FragColor = vec4(pow(max(col, 0.0), vec3(0.92)), 1.0);
+    col = acesTone(col * 1.08);
+    gl_FragColor = vec4(pow(max(col, 0.0), vec3(0.96)), 1.0);
 }
 """,
     '4. Matrix Code Cube': """#version 120
@@ -2252,33 +2349,49 @@ float starField(vec2 uv, float scale, float t) {
     return smoothstep(rad, 0.0, d) * twinkle * smoothstep(0.72, 0.99, r1);
 }
 
+vec3 acesCoin(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
+float ggxCoin(float ndh, float rough) {
+    float a = rough * rough;
+    float a2 = a * a;
+    float d = ndh * ndh * (a2 - 1.0) + 1.0;
+    return a2 / (3.14159265 * d * d + 0.0001);
+}
+
 float mapCoin(vec3 p, float t, out float matId) {
     matId = 0.0;
-    // Upright sovereign gold coin facing Z axis
     vec3 c = vec3(p.x, p.z, p.y);
     float ang = atan(c.z, c.x);
     float r = length(c.xz);
-    // Subtle milled reeding only on outer cylindrical edge
-    float reed = sin(ang * 96.0) * 0.004 * smoothstep(0.92, 0.99, r);
-    // Outer raised beveled rim (r in 0.74..0.98)
-    float body = sdCylinder(c, 0.115, 0.98 + reed) - 0.022;
-    // Clean recessed inner satin coin field (r < 0.74)
-    float innerCut = max(r - 0.74, -(abs(c.y) - 0.092));
+    // Crisp mint-milled reeding (108 teeth) on cylindrical rim
+    float reed = sin(ang * 108.0) * 0.0045 * smoothstep(0.93, 0.99, r);
+    // Sculpted double-stepped sovereign bezel rim
+    float body = sdCylinder(c, 0.116, 0.985 + reed) - 0.020;
+    float innerCut = max(r - 0.755, -(abs(c.y) - 0.090));
     float coinDisc = max(body, -innerCut);
-    // Bold raised upright Bitcoin B relief matching reference coin proportions (front & back)
+
+    // Engraved concentric pearl-beaded mint collar ring (48 micro beads around field edge)
+    float beadAng = mod(ang + 3.14159265 / 48.0, 6.2831853 / 48.0) - 3.14159265 / 48.0;
+    vec2 beadPos = vec2(cos(beadAng) * r - 0.695, sin(beadAng) * r);
+    float beads = length(vec3(beadPos.x, abs(p.z) - 0.096, beadPos.y)) - 0.017;
+
+    // Raised beveled 3D Bitcoin B relief with crisp jewelry chamfer
     vec2 faceUv = vec2(p.x * (p.z < 0.0 ? 1.0 : -1.0), p.y);
-    float b2d = sdBitcoinB(faceUv * 0.84);
-    float relief = max(b2d - 0.003, abs(p.z) - 0.126) - 0.004;
+    float b2d = sdBitcoinB(faceUv * 0.86);
+    float relief = max(b2d - 0.002, abs(p.z) - 0.128) - 0.009;
 
     float d = coinDisc;
-    if (r > 0.74) matId = 2.0;
+    if (r > 0.755) matId = 2.0;
+    if (beads < d) { d = beads; matId = 2.0; }
     if (relief < d) { d = relief; matId = 1.0; }
     return d;
 }
 
 vec3 coinNormal(vec3 p, float t) {
     float m;
-    float epsN = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 10.0, 0.0005, 0.0022) : 0.0018;
+    float epsN = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 10.0, 0.00045, 0.0020) : 0.0016;
     vec2 e = vec2(epsN, 0.0);
     return normalize(vec3(
         mapCoin(p + e.xyy, t, m) - mapCoin(p - e.xyy, t, m),
@@ -2290,72 +2403,102 @@ vec3 coinNormal(vec3 p, float t) {
 float calcCoinSoftShadow(vec3 ro, vec3 rd, float t) {
     if (u_shadow_rays < 0.5) return 1.0;
     float res = 1.0;
-    float st = 0.015;
+    float st = 0.014;
     float m;
-    for (int i = 0; i < 28; i++) {
+    for (int i = 0; i < 30; i++) {
         float h = mapCoin(ro + rd * st, t, m);
-        res = min(res, 14.0 * h / st);
-        st += clamp(h, 0.008, 0.09);
+        res = min(res, 15.0 * h / st);
+        st += clamp(h, 0.007, 0.08);
         if (res < 0.02 || st > 1.8) break;
     }
-    return clamp(res, 0.20, 1.0);
+    return clamp(res, 0.16, 1.0);
 }
 
 float calcCoinAO(vec3 p, vec3 n, float t) {
     if (u_raytrace_mode < 0.5) return 1.0;
     float occ = 0.0, sca = 1.0, m;
     for (int i = 0; i < 5; i++) {
-        float hr = 0.012 + 0.032 * float(i);
+        float hr = 0.011 + 0.030 * float(i);
         float dd = mapCoin(p + n * hr, t, m);
         occ += (hr - dd) * sca;
         sca *= 0.72;
     }
-    return clamp(1.0 - 3.2 * occ, 0.35, 1.0);
+    return clamp(1.0 - 3.6 * occ, 0.28, 1.0);
 }
 
 vec3 studioEnv(vec3 r) {
-    vec3 warm = mix(vec3(0.28, 0.18, 0.04), vec3(1.0, 0.88, 0.56), clamp(r.y * 0.5 + 0.5, 0.0, 1.0));
-    float softbox1 = smoothstep(0.55, 0.98, dot(r, normalize(vec3(0.65, 0.75, -0.55))));
-    float softbox2 = smoothstep(0.62, 0.98, dot(r, normalize(vec3(-0.75, -0.45, -0.55))));
-    float rimLight = smoothstep(0.75, 0.99, dot(r, normalize(vec3(-0.2, 0.85, 0.45))));
-    return warm * 0.65 + vec3(1.0, 0.97, 0.86) * softbox1 * 1.45 + vec3(1.0, 0.86, 0.52) * softbox2 * 0.95 + vec3(1.0, 0.76, 0.28) * rimLight * 0.8;
+    // High-contrast luxury watch/jewelry studio HDRI: dark studio flags + crisp warm softboxes + cool rim
+    float y = clamp(r.y, -1.0, 1.0);
+    // Dark photographic flags give real 24K gold rich amber-bronze depth instead of flat yellow
+    float darkFlag = 1.0 - 0.72 * smoothstep(0.18, 0.65, abs(r.x + 0.15)) * smoothstep(-0.35, 0.35, y);
+    vec3 ambient = mix(vec3(0.06, 0.035, 0.012), vec3(0.28, 0.20, 0.08), y * 0.5 + 0.5) * darkFlag;
+    float softboxKey = smoothstep(0.76, 0.985, dot(r, normalize(vec3(0.58, 0.72, -0.42))));
+    float softboxStrip = smoothstep(0.84, 0.992, dot(r, normalize(vec3(-0.78, 0.18, -0.58))));
+    float bounceWarm = smoothstep(0.55, 0.96, dot(r, normalize(vec3(0.15, -0.82, -0.55))));
+    float coolRim = smoothstep(0.80, 0.99, dot(r, normalize(vec3(-0.35, 0.85, 0.45))));
+    return ambient
+        + vec3(1.0, 0.94, 0.76) * softboxKey * 2.45
+        + vec3(1.0, 0.78, 0.36) * softboxStrip * 1.35
+        + vec3(0.75, 0.46, 0.12) * bounceWarm * 0.75
+        + vec3(0.55, 0.78, 1.0) * coolRim * 0.85;
 }
 
 vec3 shadeCoinHit(vec3 p, vec3 rd, vec3 n, float matId, float glow, float sh, float ao) {
-    vec3 refl = reflect(rd, n);
-    vec3 env = studioEnv(refl);
-    float ndv = max(dot(n, -rd), 0.0);
-    float fres = 0.14 + 0.86 * pow(1.0 - ndv, 3.6);
-    vec3 lDir = normalize(vec3(-0.6, 0.8, -1.4));
-    float diff = max(dot(n, lDir), 0.0) * sh;
-    float spec = pow(max(dot(reflect(-lDir, n), -rd), 0.0), 48.0) * sh;
-
+    vec3 v = -rd;
     vec2 faceUv = vec2(p.x * (p.z < 0.0 ? 1.0 : -1.0), p.y);
     float angF = atan(faceUv.y, faceUv.x);
     float radF = length(faceUv);
 
-    if (matId > 0.5 && matId < 1.5) {
-        vec3 creamGold = vec3(1.0, 0.91, 0.66);
-        return creamGold * (0.64 * ao + diff * 0.46) + env * vec3(1.0, 0.93, 0.72) * 0.26 * ao
-            + vec3(1.0, 0.98, 0.90) * spec * 0.62 + vec3(1.0, 0.82, 0.36) * u_beat * 0.18 * glow;
-    } else if (matId > 1.5) {
-        float bevelBand = smoothstep(0.74, 0.84, radF) * smoothstep(0.99, 0.88, radF);
-        float innerLip = smoothstep(0.79, 0.735, radF);
-        vec3 rimGold = mix(vec3(0.76, 0.54, 0.12), vec3(1.0, 0.87, 0.46), bevelBand);
-        rimGold *= (1.0 - innerLip * 0.22);
-        float sheen = 0.82 + 0.32 * sin(angF * 2.0 + 0.9) + 0.16 * cos(angF * 4.0 - 0.5);
-        return rimGold * sheen * (0.38 * ao + diff * 0.58) + env * rimGold * (0.48 + fres * 0.55) * ao
-            + vec3(1.0, 0.97, 0.84) * spec * 1.2;
+    // Subtle anisotropic radial micro-brushing on satin inner field
+    vec3 nShade = n;
+    if (matId < 0.5) {
+        float brush = sin(angF * 64.0 + radF * 18.0) * 0.018 + sin(radF * 140.0) * 0.012;
+        nShade = normalize(n + vec3(cos(angF), sin(angF), 0.0) * brush);
     }
-    float rays = 0.5 + 0.5 * sin(angF * 7.0 + 0.35);
-    float rays2 = 0.5 + 0.5 * cos(angF * 14.0 - 0.9);
-    float sunburst = 0.78 + 0.22 * rays + 0.10 * rays2;
-    float dishAO = smoothstep(0.74, 0.62, radF) * 0.28 + 0.72;
-    float bShadowD = sdBitcoinB((faceUv - vec2(0.030, -0.036)) * 0.84);
-    float dropShadow = smoothstep(-0.01, 0.055, bShadowD);
-    vec3 fieldGold = mix(vec3(0.84, 0.62, 0.18), vec3(1.0, 0.88, 0.50), sunburst * 0.85);
-    fieldGold *= dishAO * ao * (0.58 + 0.42 * dropShadow);
-    return fieldGold * (0.48 + diff * 0.54) + env * fieldGold * 0.38 + vec3(1.0, 0.96, 0.82) * spec * 0.70;
+
+    vec3 lKey = normalize(vec3(0.75, 0.95, -1.25));
+    vec3 lFill = normalize(vec3(-1.2, -0.45, -0.9));
+    float ndv = max(dot(nShade, v), 0.001);
+    float ndlKey = max(dot(nShade, lKey), 0.0) * sh;
+    float ndlFill = max(dot(nShade, lFill), 0.0);
+    vec3 hKey = normalize(lKey + v);
+    vec3 hFill = normalize(lFill + v);
+
+    // Physical 24K Gold metallic Fresnel F0
+    vec3 gold24K = vec3(1.0, 0.765, 0.336);
+    vec3 fres = gold24K + (1.0 - gold24K) * pow(1.0 - ndv, 4.5);
+    vec3 env = studioEnv(reflect(rd, nShade));
+
+    if (matId > 0.5 && matId < 1.5) {
+        // Mirror-struck raised Bitcoin B relief (ultra-sharp GGX highlights + deep chamfer contrast)
+        float spec1 = ggxCoin(max(dot(nShade, hKey), 0.0), 0.11) * ndlKey * 0.34;
+        float spec2 = ggxCoin(max(dot(nShade, hFill), 0.0), 0.22) * ndlFill * 0.16;
+        vec3 colB = env * fres * (1.05 * ao)
+            + vec3(1.0, 0.95, 0.78) * spec1
+            + vec3(1.0, 0.78, 0.38) * spec2
+            + gold24K * ndlKey * 0.22 * ao
+            + vec3(1.0, 0.74, 0.26) * u_beat * 0.12 * glow;
+        return colB;
+    } else if (matId > 1.5) {
+        // Polished outer bezel + mint beads + milled reeding
+        float spec1 = ggxCoin(max(dot(nShade, hKey), 0.0), 0.14) * ndlKey * 0.38;
+        float spec2 = ggxCoin(max(dot(nShade, hFill), 0.0), 0.24) * ndlFill * 0.18;
+        return env * fres * (0.98 * ao)
+            + vec3(1.0, 0.93, 0.72) * spec1
+            + vec3(1.0, 0.76, 0.32) * spec2
+            + gold24K * ndlKey * 0.20 * ao;
+    }
+
+    // Brushed satin coin field with sunburst guilloche & soft relief contact shadow
+    float sunburst = 0.72 + 0.28 * pow(abs(sin(angF * 2.0 + 0.55)), 1.6);
+    float guilloche = 0.94 + 0.06 * sin(radF * 92.0) * cos(angF * 24.0);
+    float dishAO = smoothstep(0.755, 0.61, radF) * 0.28 + 0.72;
+    float spec1 = ggxCoin(max(dot(nShade, hKey), 0.0), 0.26) * ndlKey * 0.36;
+    float spec2 = ggxCoin(max(dot(nShade, hFill), 0.0), 0.34) * ndlFill * 0.18;
+    vec3 satinGold = vec3(0.88, 0.62, 0.19) * sunburst * guilloche;
+    return (env * fres * 0.78 + satinGold * (0.24 + ndlKey * 0.42)) * dishAO * ao
+        + vec3(1.0, 0.90, 0.62) * spec1
+        + vec3(0.95, 0.70, 0.28) * spec2;
 }
 
 void main() {
@@ -2363,20 +2506,21 @@ void main() {
     float t = (u_freeze_rotation > 0.5) ? 0.0 : u_time * max(0.2, u_speed_mult);
     float glow = max(0.4, u_glow_intensity);
 
-    vec3 ro = vec3(0.0, 0.0, -2.75 / max(0.35, u_scale));
-    vec3 rd = normalize(vec3(uv, 1.48));
+    vec3 ro = vec3(0.0, 0.0, -3.32 / max(0.35, u_scale));
+    vec3 rd = normalize(vec3(uv, 1.56));
     // Smooth sovereign showcase spin so front & angled 3D relief shine continuously
-    mat3 rot = rotY(u_rotation.y + t * 0.55) * rotX(u_rotation.x + sin(t * 0.42) * 0.22);
+    mat3 rot = rotY((u_rotation.y - 0.5) * 2.0 + t * 0.50) * rotX((u_rotation.x - 0.5) * 1.2 + sin(t * 0.40) * 0.18);
     ro = rot * ro;
     rd = rot * rd;
 
-    // Clean studio dark backdrop with subtle champagne-gold halo
+    // Luxury dark velvet studio backdrop with warm champagne-gold radial key halo
     float rUv = length(uv);
-    vec3 col = vec3(0.012, 0.012, 0.018);
-    col += vec3(0.95, 0.70, 0.22) * exp(-rUv * 2.6) * (0.24 + u_bass * 0.22) * glow;
+    vec3 col = mix(vec3(0.010, 0.011, 0.018), vec3(0.032, 0.022, 0.012), exp(-rUv * 1.9));
+    col += vec3(0.95, 0.64, 0.18) * exp(-rUv * 2.5) * (0.28 + u_bass * 0.22) * glow;
+    col += vec3(0.18, 0.45, 0.75) * exp(-length(uv - vec2(-0.55, 0.45)) * 2.8) * 0.12;
 
-    int maxSteps = (u_raymarch_steps > 1.0) ? int(clamp(u_raymarch_steps, 32.0, 160.0)) : 64;
-    float hitEps = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 4.0, 0.00018, 0.0022) : 0.0018;
+    int maxSteps = (u_raymarch_steps > 1.0) ? int(clamp(u_raymarch_steps, 32.0, 160.0)) : 72;
+    float hitEps = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 4.0, 0.00018, 0.0020) : 0.0016;
 
     float dist = 0.0;
     float matId = 0.0;
@@ -2386,7 +2530,7 @@ void main() {
         if (i >= maxSteps) break;
         vec3 p = ro + rd * dist;
         float d = mapCoin(p, t, matId);
-        edgeGlow += 0.0035 / (0.04 + abs(d));
+        edgeGlow += 0.0032 / (0.045 + abs(d));
         if (d < hitEps) { hit = true; break; }
         dist += d * 0.85;
         if (dist > 7.5) break;
@@ -2395,8 +2539,8 @@ void main() {
     if (hit) {
         vec3 p = ro + rd * dist;
         vec3 n = coinNormal(p, t);
-        vec3 lDir = normalize(vec3(-0.6, 0.8, -1.4));
-        float sh = calcCoinSoftShadow(p + n * 0.008, lDir, t);
+        vec3 lKey = normalize(vec3(0.75, 0.95, -1.25));
+        float sh = calcCoinSoftShadow(p + n * 0.008, lKey, t);
         float ao = calcCoinAO(p, n, t);
         col = shadeCoinHit(p, rd, n, matId, glow, sh, ao);
 
@@ -2405,7 +2549,7 @@ void main() {
             int maxB = (u_ray_bounces >= 1.5) ? 2 : 1;
             vec3 rRo = p + n * 0.007;
             vec3 rRd = reflect(rd, n);
-            float wRefl = 0.34;
+            float wRefl = 0.40;
             for (int b = 0; b < 2; b++) {
                 if (b >= maxB) break;
                 float rDist = 0.0;
@@ -2422,22 +2566,23 @@ void main() {
                     vec3 rp = rRo + rRd * rDist;
                     vec3 rn = coinNormal(rp, t);
                     vec3 bCol = shadeCoinHit(rp, rRd, rn, rMat, glow, 1.0, 0.9);
-                    col = mix(col, bCol * vec3(1.06, 0.96, 0.72), wRefl);
+                    col = mix(col, bCol * vec3(1.06, 0.88, 0.54), wRefl);
                     rRo = rp + rn * 0.007;
                     rRd = reflect(rRd, rn);
                     wRefl *= 0.45;
                 } else {
-                    col += studioEnv(rRd) * vec3(1.0, 0.86, 0.46) * (wRefl * 0.22);
+                    col += studioEnv(rRd) * vec3(1.0, 0.78, 0.34) * (wRefl * 0.24);
                     break;
                 }
             }
         }
     }
 
-    col += vec3(1.0, 0.78, 0.30) * edgeGlow * 0.045 * glow;
+    col += vec3(1.0, 0.68, 0.20) * edgeGlow * 0.032 * glow;
+    col *= 1.0 - dot(uv, uv) * 0.14;
     col = hueShift(col, u_hue_shift);
-    col = col / (1.0 + col * 0.22);
-    gl_FragColor = vec4(pow(max(col, 0.0), vec3(0.95)), 1.0);
+    col = acesCoin(col * 0.95);
+    gl_FragColor = vec4(pow(max(col, 0.0), vec3(0.96)), 1.0);
 }
 """,
     '9. Bitcoin Orange': """#version 120
@@ -6479,14 +6624,56 @@ float starField(vec2 uv, float scale, float t) {
     return smoothstep(rad, 0.0, d) * twinkle * smoothstep(0.72, 0.99, r1);
 }
 
+vec3 acesOcean(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
+// 6-octave sharp-crested Gerstner-like molten mercury/gold waves
 float oceanH(vec2 p, float t) {
     float h = 0.0;
-    vec2 d1 = rot2(0.4) * p;
-    vec2 d2 = rot2(-0.7) * p;
-    h += sin(d1.x * 1.6 + t * 1.35) * cos(d1.y * 1.1 - t * 0.9) * 0.22;
-    h += sin(d2.x * 3.1 - t * 1.85) * 0.10;
-    h += cos(p.y * 4.8 + t * 2.2) * (0.045 + u_bass * 0.055);
-    return h;
+    float amp = 0.22;
+    float freq = 1.15;
+    vec2 q = p;
+    for (int i = 0; i < 6; i++) {
+        float w1 = sin(q.x * freq + t * (1.1 + float(i) * 0.28) + sin(q.y * freq * 0.65 - t * 0.5));
+        float w2 = cos(q.y * freq * 0.92 - t * (0.85 + float(i) * 0.22));
+        // Sharp liquid crest shaping (1 - |sin|)^1.6 for realistic mercury-gold ridges
+        float crest = 1.0 - abs(w1 * 0.68 + w2 * 0.32);
+        h += (crest * crest - 0.45) * amp;
+        q = mat2(0.80, -0.60, 0.60, 0.80) * q + vec2(1.7, -2.3);
+        freq *= 1.56;
+        amp *= 0.48;
+    }
+    return h * (1.0 + u_bass * 0.18);
+}
+
+vec3 oceanSky(vec3 rd, vec3 sunDir, float t, float glow) {
+    float y = max(rd.y, 0.0);
+    float sunDot = max(dot(rd, sunDir), 0.0);
+    // Deep velvet midnight-indigo zenith -> molten amber horizon glow
+    vec3 sky = mix(vec3(0.24, 0.095, 0.032), vec3(0.006, 0.011, 0.036), pow(y, 0.38));
+    // Fine multi-layered silk aurora curtains (crisp striated vertical ribbons, never blobby!)
+    float ax = rd.x / (abs(rd.z) + 0.35);
+    float waveA = 0.20 + 0.045 * sin(ax * 2.6 + t * 0.32) + 0.022 * sin(ax * 6.4 - t * 0.50);
+    float bandA = exp(-pow((y - waveA) * 18.0, 2.0)) * smoothstep(waveA - 0.03, waveA + 0.02, y);
+    float striaA = pow(0.5 + 0.5 * sin(ax * 28.0 + sin(ax * 7.0 + t * 0.4) * 2.2), 2.4);
+    float waveB = 0.29 + 0.040 * cos(ax * 2.1 - t * 0.28) + 0.018 * sin(ax * 5.2 + t * 0.42);
+    float bandB = exp(-pow((y - waveB) * 16.0, 2.0));
+    float striaB = pow(0.5 + 0.5 * cos(ax * 22.0 - t * 0.6), 2.2);
+    float aurFade = smoothstep(0.04, 0.16, y) * smoothstep(0.56, 0.24, y);
+    sky += vec3(0.05, 0.86, 0.94) * bandA * (0.28 + 0.72 * striaA) * aurFade * 0.44;
+    sky += vec3(0.54, 0.22, 0.96) * bandB * (0.25 + 0.75 * striaB) * aurFade * 0.30;
+    // Crisp pinpoint twilight stars in upper zenith
+    if (rd.y > 0.06) {
+        vec2 starUv = rd.xz / (rd.y + 0.25);
+        sky += vec3(0.84, 0.92, 1.0) * starField(starUv * 0.38, 18.0, t) * smoothstep(0.06, 0.30, rd.y) * 0.95;
+        sky += vec3(1.0, 0.84, 0.55) * starField(starUv * 0.52 + 4.1, 26.0, t * 1.3) * smoothstep(0.10, 0.34, rd.y) * 0.55;
+    }
+    // Crisp cinematic solar disc + refined golden Mie atmospheric corona
+    float sunCore = smoothstep(0.9984, 0.9995, sunDot);
+    float sunHalo = pow(sunDot, 36.0) * 0.95 + pow(sunDot, 380.0) * 2.2;
+    sky += vec3(1.0, 0.56, 0.12) * sunHalo * glow + vec3(1.0, 0.94, 0.76) * sunCore * 3.8;
+    return sky;
 }
 
 void main() {
@@ -6494,92 +6681,101 @@ void main() {
     float t = (u_freeze_rotation > 0.5) ? 0.0 : u_time * max(0.2, u_speed_mult);
     float glow = max(0.4, u_glow_intensity);
 
-    vec3 ro = vec3(0.0, 0.95, t * 1.2);
-    vec3 rd = normalize(vec3(uv.x, uv.y - 0.08, 1.25));
-    rd.xz = rot2(u_rotation.y * 0.45) * rd.xz;
-    rd.yz = rot2(u_rotation.x * 0.25) * rd.yz;
+    vec3 ro = vec3(0.0, 0.86, t * 1.15);
+    vec3 rd = normalize(vec3(uv.x, uv.y - 0.05, 1.42));
+    rd.xz = rot2((u_rotation.y - 0.5) * 0.65) * rd.xz;
+    rd.yz = rot2((u_rotation.x - 0.5) * 0.25) * rd.yz;
 
-    // Aurora sky + glowing golden horizon sun
-    vec3 sunDir = normalize(vec3(0.0, 0.18, 1.0));
-    float sunDot = max(dot(rd, sunDir), 0.0);
-    vec3 sky = mix(vec3(0.03, 0.02, 0.09), vec3(0.22, 0.06, 0.26), exp(-abs(rd.y) * 5.0));
-    float aurora = sin(rd.x * 6.0 + t * 0.8 + sin(rd.y * 8.0)) * 0.5 + 0.5;
-    sky += mix(vec3(0.05, 0.85, 0.95), vec3(0.75, 0.22, 1.0), aurora) * smoothstep(0.02, 0.42, rd.y) * exp(-rd.y * 3.5) * 0.55;
-    sky += vec3(1.0, 0.65, 0.16) * pow(sunDot, 16.0) * 1.2 + vec3(1.0, 0.95, 0.78) * pow(sunDot, 180.0) * 2.5;
+    vec3 sunDir = normalize(vec3(0.05, 0.105, 0.993));
+    vec3 sky = oceanSky(rd, sunDir, t, glow);
 
     vec3 col = sky;
-    if (rd.y < 0.02) {
-        // Raymarch heightfield ocean with adaptive GPU step budget
-        int maxSteps = (u_raymarch_steps > 1.0) ? int(clamp(u_raymarch_steps, 32.0, 144.0)) : 56;
-        float hitEps = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 10.0, 0.002, 0.01) : 0.008;
-        float dist = 0.2;
+    if (rd.y < 0.025) {
+        int maxSteps = (u_raymarch_steps > 1.0) ? int(clamp(u_raymarch_steps, 36.0, 150.0)) : 64;
+        float hitEps = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 10.0, 0.0018, 0.009) : 0.007;
+        float dist = 0.25;
         bool hit = false;
-        for (int i = 0; i < 144; i++) {
+        for (int i = 0; i < 150; i++) {
             if (i >= maxSteps) break;
             vec3 p = ro + rd * dist;
             float h = oceanH(p.xz, t);
             float d = p.y - h;
             if (d < hitEps) { hit = true; break; }
-            dist += max(0.035, d * 0.62);
-            if (dist > 32.0) break;
+            dist += max(0.030, d * 0.58);
+            if (dist > 34.0) break;
         }
         if (hit) {
             vec3 p = ro + rd * dist;
-            vec2 e = vec2(0.035, 0.0);
+            // Adaptive normal epsilon prevents distant aliasing while keeping near ripples razor-sharp
+            float eps = clamp(0.006 + dist * 0.0028, 0.006, 0.06);
+            vec2 e = vec2(eps, 0.0);
+            float hC = oceanH(p.xz, t);
             float hx = oceanH(p.xz + e.xy, t) - oceanH(p.xz - e.xy, t);
             float hz = oceanH(p.xz + e.yx, t) - oceanH(p.xz - e.yx, t);
-            vec3 n = normalize(vec3(-hx * 6.8, 1.0, -hz * 6.8));
-            vec3 refl = reflect(rd, n);
-            float fres = 0.22 + 0.78 * pow(1.0 - max(dot(n, -rd), 0.0), 4.0);
-            float rSun = max(dot(refl, sunDir), 0.0);
+            vec3 n = normalize(vec3(-hx / (2.0 * eps), 1.0, -hz / (2.0 * eps)));
 
-            // Soft wave self-shadow ray toward golden sun on High/Ultra RT
+            vec3 v = -rd;
+            vec3 refl = reflect(rd, n);
+            float ndv = max(dot(n, v), 0.001);
+            // Physical molten gold-mercury alloy Fresnel
+            vec3 f0 = mix(vec3(0.78, 0.80, 0.84), vec3(1.0, 0.74, 0.26), smoothstep(-0.18, 0.22, hC));
+            vec3 fres = f0 + (1.0 - f0) * pow(1.0 - ndv, 4.2);
+
+            // Soft wave self-shadow ray toward golden horizon sun
             float sh = 1.0;
             if (u_shadow_rays > 0.5) {
                 float st = 0.08;
                 for (int s = 0; s < 16; s++) {
                     vec3 sp = p + sunDir * st;
                     float sd = sp.y - oceanH(sp.xz, t);
-                    sh = min(sh, clamp(sd * 5.0 / st, 0.28, 1.0));
+                    sh = min(sh, clamp(sd * 5.5 / st, 0.22, 1.0));
                     st += 0.24;
                 }
             }
 
-            vec3 metalGold = mix(vec3(0.18, 0.12, 0.24), vec3(1.0, 0.74, 0.26), fres);
-            vec3 reflSky = mix(vec3(0.12, 0.35, 0.65), vec3(1.0, 0.64, 0.16), pow(rSun, 3.0));
-            col = metalGold * reflSky * (0.45 + 0.75 * sh) + vec3(1.0, 0.90, 0.58) * pow(rSun, 42.0) * 2.6 * glow * sh;
+            vec3 envRefl = oceanSky(vec3(refl.x, max(refl.y, 0.004), refl.z), sunDir, t, glow);
+            // Glittering anisotropic molten sun path across wave facets
+            vec3 hVec = normalize(sunDir + v);
+            float ndh = max(dot(n, hVec), 0.0);
+            float sunGlint = pow(ndh, 190.0) * 5.2 + pow(ndh, 28.0) * 0.85;
+            vec3 deepTrough = vec3(0.05, 0.032, 0.065) * (0.55 + 0.45 * sh);
+            col = mix(deepTrough, envRefl * f0, clamp(length(fres) * 0.58, 0.35, 0.96)) * (0.42 + 0.65 * sh)
+                + vec3(1.0, 0.88, 0.54) * sunGlint * glow * sh;
 
             // Secondary Wave-to-Wave Mirror Raytracing on High / Ultra RT GPUs
             if (u_raytrace_mode > 0.5 && u_ray_bounces >= 1.0) {
-                float rDist = 0.12;
+                float rDist = 0.10;
                 bool rHit = false;
                 for (int j = 0; j < 28; j++) {
                     vec3 rp = p + refl * rDist;
                     float rdH = rp.y - oceanH(rp.xz, t);
-                    if (rdH < 0.015) { rHit = true; break; }
-                    rDist += max(0.08, rdH * 0.7);
-                    if (rDist > 14.0 || rp.y > 2.0) break;
+                    if (rdH < 0.014) { rHit = true; break; }
+                    rDist += max(0.075, rdH * 0.68);
+                    if (rDist > 14.0 || rp.y > 1.8) break;
                 }
                 if (rHit) {
                     vec3 rp = p + refl * rDist;
                     float rhx = oceanH(rp.xz + e.xy, t) - oceanH(rp.xz - e.xy, t);
                     float rhz = oceanH(rp.xz + e.yx, t) - oceanH(rp.xz - e.yx, t);
-                    vec3 rn = normalize(vec3(-rhx * 6.8, 1.0, -rhz * 6.8));
+                    vec3 rn = normalize(vec3(-rhx / (2.0 * eps), 1.0, -rhz / (2.0 * eps)));
                     vec3 r2 = reflect(refl, rn);
-                    float r2Sun = max(dot(r2, sunDir), 0.0);
-                    vec3 bounceCol = mix(vec3(0.08, 0.42, 0.72), vec3(1.0, 0.72, 0.22), pow(r2Sun, 2.5))
-                        + vec3(1.0, 0.94, 0.70) * pow(r2Sun, 36.0) * 2.2;
-                    float bWeight = (u_ray_bounces >= 1.5) ? 0.52 : 0.34;
-                    col = mix(col, col * 0.55 + bounceCol * vec3(1.0, 0.78, 0.36), fres * bWeight);
+                    vec3 bounceCol = oceanSky(vec3(r2.x, max(r2.y, 0.01), r2.z), sunDir, t, glow);
+                    float bWeight = (u_ray_bounces >= 1.5) ? 0.55 : 0.36;
+                    col = mix(col, col * 0.52 + bounceCol * vec3(1.0, 0.76, 0.32), bWeight * clamp(1.0 - ndv * 0.6, 0.25, 0.95));
                 }
             }
-            col = mix(col, sky, clamp(1.0 - exp(-dist * 0.055), 0.0, 1.0));
+
+            // Warm golden horizon haze
+            float fog = 1.0 - exp(-dist * dist * 0.0038);
+            vec3 hazeCol = mix(sky, vec3(0.68, 0.34, 0.12), pow(max(dot(rd, sunDir), 0.0), 4.0) * 0.55);
+            col = mix(col, hazeCol, clamp(fog, 0.0, 1.0));
         }
     }
 
+    col *= 1.0 - dot(uv, uv) * 0.14;
     col = hueShift(col, u_hue_shift);
-    col = col / (1.0 + col * 0.30);
-    gl_FragColor = vec4(col, 1.0);
+    col = acesOcean(col * 1.04);
+    gl_FragColor = vec4(pow(max(col, 0.0), vec3(0.96)), 1.0);
 }
 """,
     '30. Raytraced Crystal Prism Chamber': """#version 120
@@ -6738,16 +6934,31 @@ float starField(vec2 uv, float scale, float t) {
     return smoothstep(rad, 0.0, d) * twinkle * smoothstep(0.72, 0.99, r1);
 }
 
+vec3 acesCrystal(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
+// Multi-faceted brilliant-cut diamond / sapphire crystal (crown + table + pavilion + girdle)
 float sdCrystal(vec3 p) {
     vec3 q = abs(p);
-    // Faceted bipyramid crystal prism
-    float oct = (q.x + q.y * 0.72 + q.z - 0.92) * 0.57735;
-    float hex = max(max(q.x * 0.866 + q.z * 0.5, q.z) - 0.62, q.y - 0.95);
-    return max(oct, hex);
+    // 8-fold radial symmetry planes for crisp jewelry brilliance
+    vec2 p8 = q.xz;
+    if (p8.x < p8.y) p8 = p8.yx;
+    float dOct = dot(p8, vec2(0.9238795, 0.3826834));
+    // Crown facets (upper bevel) & pavilion facets (lower deep point)
+    float crown = dot(vec2(dOct, p.y), vec2(0.76, 0.65)) - 0.64;
+    float crownDiag = dot(vec2(max(q.x, q.z) * 0.707 + min(q.x, q.z) * 0.707, p.y), vec2(0.72, 0.69)) - 0.63;
+    float pavilion = dot(vec2(dOct, -p.y), vec2(0.84, 0.54)) - 0.60;
+    float pavDiag = dot(vec2((q.x + q.z) * 0.707, -p.y), vec2(0.80, 0.60)) - 0.59;
+    float tableCut = p.y - 0.64;
+    float tipCut = -p.y - 0.96;
+    float girdle = dOct - 0.64;
+    return max(max(max(crown, crownDiag), max(pavilion, pavDiag)), max(girdle, max(tableCut, tipCut)));
 }
 
 vec3 crystalNormal(vec3 p) {
-    vec2 e = vec2(0.002, 0.0);
+    float epsN = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 10.0, 0.00045, 0.0020) : 0.0016;
+    vec2 e = vec2(epsN, 0.0);
     return normalize(vec3(
         sdCrystal(p + e.xyy) - sdCrystal(p - e.xyy),
         sdCrystal(p + e.yxy) - sdCrystal(p - e.yxy),
@@ -6755,14 +6966,42 @@ vec3 crystalNormal(vec3 p) {
     ));
 }
 
+// Dark high-contrast jewelry studio HDRI: black velvet chamber + razor-sharp strobe lights for maximum diamond fire!
 vec3 chamberBg(vec3 rd, float t) {
-    // Reflective studio chamber with golden & cyan light strips
-    float grid = smoothstep(0.92, 0.99, max(abs(sin(rd.x * 16.0)), abs(sin(rd.z * 16.0))));
-    vec3 col = mix(vec3(0.02, 0.025, 0.06), vec3(0.08, 0.04, 0.14), rd.y * 0.5 + 0.5);
-    col += vec3(0.15, 0.85, 1.0) * grid * 0.28;
-    col += vec3(1.0, 0.68, 0.18) * pow(max(0.0, dot(rd, normalize(vec3(sin(t * 0.7), 0.6, cos(t * 0.7))))), 18.0) * 1.9;
-    col += vec3(0.92, 0.25, 0.95) * pow(max(0.0, dot(rd, normalize(vec3(-0.7, -0.3, -0.6)))), 14.0) * 1.3;
+    float y = clamp(rd.y, -1.0, 1.0);
+    vec3 col = mix(vec3(0.004, 0.007, 0.016), vec3(0.015, 0.024, 0.055), smoothstep(-0.2, 0.8, y));
+    // Ultra-crisp pinpoint jewelry strobe lights (create blazing rainbow dispersion flashes inside diamond facets!)
+    float az = atan(rd.z, rd.x);
+    float ribAz = pow(max(0.0, cos(az * 6.0 + t * 0.18)), 80.0);
+    float ribEl = pow(max(0.0, cos(y * 10.0)), 64.0);
+    col += vec3(0.20, 0.88, 1.0) * ribAz * smoothstep(-0.2, 0.7, y) * 1.65;
+    col += vec3(1.0, 0.72, 0.28) * ribEl * 0.95;
+    vec3 lGold = normalize(vec3(cos(t * 0.45) * 0.78, 0.58, sin(t * 0.45) * 0.78));
+    vec3 lCyan = normalize(vec3(-0.75, 0.44, -0.52));
+    vec3 lMag  = normalize(vec3(0.52, -0.35, -0.78));
+    vec3 lTop  = normalize(vec3(0.12, 0.95, -0.28));
+    col += vec3(1.0, 0.82, 0.34) * pow(max(0.0, dot(rd, lGold)), 48.0) * 5.2;
+    col += vec3(0.16, 0.92, 1.0) * pow(max(0.0, dot(rd, lCyan)), 44.0) * 4.2;
+    col += vec3(0.95, 0.22, 1.0) * pow(max(0.0, dot(rd, lMag)), 36.0) * 3.2;
+    col += vec3(0.96, 0.98, 1.0) * pow(max(0.0, dot(rd, lTop)), 64.0) * 4.5;
     return col;
+}
+
+// 5-band spectral sampling for true diamond fire (Red, Amber, Emerald, Cyan, Violet)
+vec3 spectralSample(vec3 iRd, vec3 en, float t) {
+    vec3 acc = vec3(0.0);
+    vec3 d0 = refract(iRd, en, 1.54);
+    vec3 d1 = refract(iRd, en, 1.49);
+    vec3 d2 = refract(iRd, en, 1.44);
+    vec3 d3 = refract(iRd, en, 1.39);
+    vec3 d4 = refract(iRd, en, 1.34);
+    vec3 fb = reflect(iRd, en);
+    acc += chamberBg(dot(d0, d0) > 0.001 ? d0 : fb, t) * vec3(1.18, 0.10, 0.02);
+    acc += chamberBg(dot(d1, d1) > 0.001 ? d1 : fb, t) * vec3(0.95, 0.65, 0.04);
+    acc += chamberBg(dot(d2, d2) > 0.001 ? d2 : fb, t) * vec3(0.08, 1.08, 0.34);
+    acc += chamberBg(dot(d3, d3) > 0.001 ? d3 : fb, t) * vec3(0.04, 0.74, 1.15);
+    acc += chamberBg(dot(d4, d4) > 0.001 ? d4 : fb, t) * vec3(0.58, 0.14, 1.22);
+    return acc * 0.68;
 }
 
 void main() {
@@ -6770,19 +7009,41 @@ void main() {
     float t = (u_freeze_rotation > 0.5) ? 0.0 : u_time * max(0.2, u_speed_mult);
     float glow = max(0.4, u_glow_intensity);
 
-    vec3 ro = vec3(0.0, 0.0, -2.85 / max(0.35, u_scale));
-    vec3 rd = normalize(vec3(uv, 1.4));
-    mat3 rot = rotY(u_rotation.y + t * 0.52) * rotX(u_rotation.x + sin(t * 0.35) * 0.28);
-    ro = rot * ro;
-    rd = rot * rd;
+    float camYaw = (u_rotation.y - 0.5) * 2.2 + t * 0.42;
+    float camHeight = clamp(0.28 + (u_rotation.x - 0.5) * 0.9 + sin(t * 0.30) * 0.16, -0.35, 1.25);
+    float camDist = 3.05 / max(0.35, u_scale);
+    vec3 ro = vec3(sin(camYaw) * camDist, camHeight, -cos(camYaw) * camDist);
+    vec3 fw = normalize(vec3(0.0, -0.10, 0.0) - ro);
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    vec3 up = cross(fw, rt);
+    vec3 rd = normalize(fw * 1.50 + rt * uv.x + up * uv.y);
 
-    vec3 col = chamberBg(rd, t);
-    // Floor caustic projection below crystal
-    float caust = exp(-length(uv - vec2(0.0, -0.25)) * 5.0) * (0.5 + 0.5 * sin(uv.x * 28.0 + t * 2.5));
-    col += btcPalette(uv.x * 1.5 + t * 0.2, vec3(0.5), vec3(0.5), vec3(1.0), vec3(0.0, 0.33, 0.67)) * caust * 0.45;
+    // Velvet dark obsidian gallery backdrop + dark mirror plinth with rainbow caustic floor
+    vec3 col = mix(vec3(0.006, 0.009, 0.020), vec3(0.018, 0.028, 0.058), clamp(rd.y * 0.6 + 0.35, 0.0, 1.0));
+    col += chamberBg(rd, t) * 0.16;
+    if (rd.y < -0.01) {
+        float tFloor = (-1.12 - ro.y) / rd.y;
+        if (tFloor > 0.0 && tFloor < 16.0) {
+            vec3 fp = ro + rd * tFloor;
+            float fr = length(fp.xz);
+            float fa = atan(fp.z, fp.x);
+            // Spectral caustic fan projected onto dark basalt plinth beneath diamond
+            float raysC = pow(0.5 + 0.5 * sin(fa * 8.0 + t * 1.4), 3.0) * exp(-fr * 0.85);
+            float causticRing = exp(-abs(fr - 0.72) * 5.2) * (0.55 + 0.45 * cos(fa * 16.0 - t * 2.0));
+            vec3 specCol = btcPalette(fr * 0.55 + fa * 0.159 - t * 0.14, vec3(0.5), vec3(0.5), vec3(1.0), vec3(0.0, 0.33, 0.67));
+            float microRing = smoothstep(0.020, 0.003, abs(fract(fr * 0.65) - 0.5)) * exp(-fr * 0.55);
+            col = vec3(0.008, 0.012, 0.024)
+                + specCol * (raysC * 0.75 + causticRing * 0.95) * glow
+                + vec3(0.24, 0.78, 1.0) * microRing * 0.25;
+            col = mix(col, vec3(0.006, 0.009, 0.020), smoothstep(2.5, 9.0, tFloor));
+        }
+    }
+    // Subtle dark-studio backlight halo behind the diamond silhouette
+    col += mix(vec3(0.14, 0.74, 1.0), vec3(0.95, 0.64, 0.22), 0.5 + 0.5 * sin(t * 0.6))
+        * exp(-length(uv) * 3.4) * (0.18 + u_bass * 0.16) * glow;
 
-    int maxSteps = (u_raymarch_steps > 1.0) ? int(clamp(u_raymarch_steps, 32.0, 160.0)) : 64;
-    float hitEps = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 4.0, 0.0002, 0.0022) : 0.0018;
+    int maxSteps = (u_raymarch_steps > 1.0) ? int(clamp(u_raymarch_steps, 32.0, 160.0)) : 72;
+    float hitEps = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 4.0, 0.00018, 0.0020) : 0.0016;
 
     float dist = 0.0;
     float rimGlow = 0.0;
@@ -6791,7 +7052,7 @@ void main() {
         if (i >= maxSteps) break;
         vec3 p = ro + rd * dist;
         float d = sdCrystal(p);
-        rimGlow += 0.005 / (0.03 + abs(d));
+        rimGlow += 0.0045 / (0.032 + abs(d));
         if (d < hitEps) { hit = true; break; }
         dist += d * 0.85;
         if (dist > 7.5) break;
@@ -6800,77 +7061,77 @@ void main() {
     if (hit) {
         vec3 p = ro + rd * dist;
         vec3 n = crystalNormal(p);
-        float fres = 0.12 + 0.88 * pow(1.0 - max(dot(n, -rd), 0.0), 3.5);
+        float ndv = max(dot(n, -rd), 0.001);
+        // Diamond IOR=2.42 -> F0 = 0.17
+        float fres = 0.17 + 0.83 * pow(1.0 - ndv, 4.2);
         vec3 reflCol = chamberBg(reflect(rd, n), t);
-        // True RGB chromatic dispersion via 3 different IORs
-        vec3 refrDirR = refract(rd, n, 0.66);
-        vec3 refrDirG = refract(rd, n, 0.69);
-        vec3 refrDirB = refract(rd, n, 0.73);
-        vec3 refrR = chamberBg(refrDirR, t);
-        vec3 refrG = chamberBg(refrDirG, t);
-        vec3 refrB = chamberBg(refrDirB, t);
-        vec3 disp = vec3(refrR.r, refrG.g, refrB.b) * 1.35;
 
-        // True Multi-Bounce Internal Crystal Raytracing (Entry -> Back Facet -> TIR / Exit Dispersion!)
+        // Razor-sharp facet edge highlight via normal curvature estimation
+        float eC = 0.014;
+        float edgeSharp = length(n - crystalNormal(p + vec3(eC, eC, 0.0)))
+                        + length(n - crystalNormal(p - vec3(0.0, eC, eC)));
+        float facetEdge = smoothstep(0.18, 0.85, edgeSharp);
+
+        vec3 refrDirG = refract(rd, n, 0.68);
+        vec3 disp = spectralSample(rd, n, t) * 1.15;
+
+        // Multi-Bounce Internal Crystal Raytracing (Entry -> Back Facet -> TIR / 5-Band Exit Fire!)
         if (u_raytrace_mode > 0.5 && u_ray_bounces >= 1.0) {
             int maxB = (u_ray_bounces >= 1.5) ? 2 : 1;
-            vec3 iRo = p - n * 0.012;
+            vec3 iRo = p - n * 0.010;
             vec3 iRd = normalize(refrDirG);
             vec3 internalAccum = vec3(0.0);
             float iAtten = 1.0;
+            float totalPath = 0.0;
             for (int b = 0; b < 2; b++) {
                 if (b >= maxB) break;
-                // March inside crystal (-sdCrystal) to locate exact back exit facet
-                float iDist = 0.02;
+                float iDist = 0.018;
                 bool exitHit = false;
-                for (int j = 0; j < 44; j++) {
+                for (int j = 0; j < 48; j++) {
                     vec3 ip = iRo + iRd * iDist;
                     float id = -sdCrystal(ip);
-                    if (id < 0.0025) { exitHit = true; break; }
+                    if (id < 0.0022) { exitHit = true; break; }
                     iDist += max(0.004, id * 0.85);
                     if (iDist > 3.2) break;
                 }
                 if (!exitHit) break;
+                totalPath += iDist;
                 vec3 ep = iRo + iRd * iDist;
                 vec3 en = -crystalNormal(ep);
-                // Exit refraction with 3-channel diamond chromatic dispersion
-                vec3 outR = refract(iRd, en, 1.48);
                 vec3 outG = refract(iRd, en, 1.44);
-                vec3 outB = refract(iRd, en, 1.39);
+                // Beer-Lambert subtle sapphire-ice optical absorption
+                vec3 absorb = exp(-vec3(0.28, 0.10, 0.04) * totalPath);
                 if (dot(outG, outG) < 0.001) {
-                    // Total Internal Reflection (TIR): jewel brilliance bounce!
+                    // Total Internal Reflection (TIR): blazing jewel brilliance bounce!
                     vec3 tirDir = reflect(iRd, en);
-                    internalAccum += chamberBg(tirDir, t) * vec3(1.15, 0.96, 1.12) * 0.72 * iAtten;
-                    iRo = ep + en * 0.012;
+                    internalAccum += chamberBg(tirDir, t) * vec3(1.18, 1.05, 1.22) * 0.88 * iAtten * absorb;
+                    iRo = ep + en * 0.010;
                     iRd = tirDir;
-                    iAtten *= 0.62;
+                    iAtten *= 0.68;
                 } else {
-                    vec3 exitDisp = vec3(
-                        chamberBg(dot(outR, outR) > 0.001 ? outR : reflect(iRd, en), t).r,
-                        chamberBg(outG, t).g,
-                        chamberBg(dot(outB, outB) > 0.001 ? outB : reflect(iRd, en), t).b
-                    );
-                    float eFres = pow(1.0 - max(dot(en, -iRd), 0.0), 3.0);
-                    internalAccum += exitDisp * (1.28 - 0.35 * eFres) * iAtten;
-                    iRo = ep + en * 0.012;
+                    vec3 exitFire = spectralSample(iRd, en, t) * 1.55;
+                    float eFres = pow(1.0 - max(dot(en, -iRd), 0.0), 3.2);
+                    internalAccum += exitFire * (1.22 - 0.25 * eFres) * iAtten * absorb;
+                    iRo = ep + en * 0.010;
                     iRd = reflect(iRd, en);
-                    iAtten *= (0.35 + 0.45 * eFres);
+                    iAtten *= (0.42 + 0.42 * eFres);
                 }
             }
-            // Beer-Lambert subtle sapphire-gold optical absorption inside crystal volume
-            disp = mix(disp, internalAccum * 1.18, 0.76);
+            disp = mix(disp, internalAccum * 1.25, 0.84);
         }
 
-        // Internal iridescent facet core
-        float coreBeam = exp(-length(p.xz) * 4.5) * (0.7 + u_beat * 0.6);
-        vec3 innerGlow = mix(vec3(1.0, 0.68, 0.16), vec3(0.20, 0.92, 1.0), 0.5 + 0.5 * sin(p.y * 6.0 + t));
-        col = mix(disp, reflCol * 1.45, fres) + innerGlow * coreBeam * 0.75;
+        // Crisp specular key glint + iridescent diamond facet edges
+        vec3 lKey = normalize(vec3(0.6, 0.8, -1.0));
+        float keySpec = pow(max(dot(n, normalize(lKey - rd)), 0.0), 140.0) * 2.8;
+        vec3 edgeTint = mix(vec3(0.55, 0.94, 1.0), vec3(1.0, 0.86, 0.45), 0.5 + 0.5 * sin(p.y * 5.0 + t));
+        col = mix(disp, reflCol * 1.55, fres) + vec3(1.0, 0.98, 0.92) * keySpec + edgeTint * facetEdge * 0.65 * glow;
     }
 
-    col += vec3(0.45, 0.88, 1.0) * rimGlow * 0.065 * glow;
+    col += vec3(0.32, 0.86, 1.0) * rimGlow * 0.048 * glow;
+    col *= 1.0 - dot(uv, uv) * 0.14;
     col = hueShift(col, u_hue_shift);
-    col = col / (1.0 + col * 0.30);
-    gl_FragColor = vec4(col, 1.0);
+    col = acesCrystal(col * 1.02);
+    gl_FragColor = vec4(pow(max(col, 0.0), vec3(0.96)), 1.0);
 }
 """,
     '31. Hyper-Tunnel Warp Singularity': """#version 120
@@ -11789,6 +12050,29 @@ float starField(vec2 uv, float scale, float t) {
     return smoothstep(rad, 0.0, d) * twinkle * smoothstep(0.72, 0.99, r1);
 }
 
+vec3 acesHelix(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
+float ggxHelix(float ndh, float rough) {
+    float a = rough * rough;
+    float a2 = a * a;
+    float d = ndh * ndh * (a2 - 1.0) + 1.0;
+    return a2 / (3.14159265 * d * d + 0.0001);
+}
+
+vec3 helixEnv(vec3 r) {
+    float y = clamp(r.y, -1.0, 1.0);
+    vec3 base = mix(vec3(0.012, 0.018, 0.045), vec3(0.04, 0.06, 0.14), y * 0.5 + 0.5);
+    float keyGold = smoothstep(0.70, 0.985, dot(r, normalize(vec3(0.68, 0.62, -0.45))));
+    float rimCyan = smoothstep(0.68, 0.985, dot(r, normalize(vec3(-0.76, 0.25, 0.58))));
+    float underViolet = smoothstep(0.60, 0.97, dot(r, normalize(vec3(0.15, -0.82, -0.50))));
+    return base
+        + vec3(1.0, 0.78, 0.32) * keyGold * 2.5
+        + vec3(0.18, 0.88, 1.0) * rimCyan * 2.1
+        + vec3(0.62, 0.24, 1.0) * underViolet * 1.1;
+}
+
 float sdCapsule3(vec3 p, vec3 a, vec3 b, float r) {
     vec3 pa = p - a, ba = b - a;
     float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
@@ -11807,17 +12091,16 @@ float mapHelix(vec3 p, float t, out float matId, out float sideSign) {
     vec2 posA = dirA * rad;
     vec2 posB = -posA;
 
-    // Strand A: Bitcoin SHA-256d (Gold) — Lipschitz-corrected Euclidean bound
-    float strandA = (length(p.xz - posA) - 0.076) / lip;
-    // Strand B: Veritas XTB Blake2b (Cyan-Violet)
-    float strandB = (length(p.xz - posB) - 0.076) / lip;
+    // Strand A: Bitcoin SHA-256d (24K Gold) — Lipschitz-corrected Euclidean bound
+    float strandA = (length(p.xz - posA) - 0.072) / lip;
+    // Strand B: Veritas XTB Blake2b (Sapphire-Cyan Glass/Metal)
+    float strandB = (length(p.xz - posB) - 0.072) / lip;
 
     float d = strandA;
     matId = 0.0;
     if (strandB < d) { d = strandB; matId = 1.0; }
 
     // Exact 3D capsule rungs anchored directly to posA(yCell) <-> posB(yCell)
-    // Evaluate both nearest cell and neighbor cell to eliminate boundary slicing
     float spacing = 0.42;
     float baseCell = floor(p.y / spacing + 0.5);
     float neighborOff = (p.y - baseCell * spacing >= 0.0) ? 1.0 : -1.0;
@@ -11830,15 +12113,21 @@ float mapHelix(vec3 p, float t, out float matId, out float sideSign) {
         vec3 a = vec3(rDir.x * rad, yC, rDir.y * rad);
         vec3 b = vec3(-rDir.x * rad, yC, -rDir.y * rad);
 
-        // Nucleotide socket nodes locked onto both helix backbones
-        float nodeA = length(p - a) - 0.096;
-        float nodeB = length(p - b) - 0.096;
+        // Sculpted nucleotide socket nodes + sleek precision-machined gold/sapphire collar rings
+        float nodeA = length(p - a) - 0.090;
+        float nodeB = length(p - b) - 0.090;
+        vec3 pa = p - a;
+        vec3 pb = p - b;
+        float colA = max(abs(dot(pa.xz, rDir)) - 0.016, abs(length(vec2(dot(pa.xz, vec2(-rDir.y, rDir.x)), pa.y)) - 0.104) - 0.011);
+        float colB = max(abs(dot(pb.xz, rDir)) - 0.016, abs(length(vec2(dot(pb.xz, vec2(-rDir.y, rDir.x)), pb.y)) - 0.104) - 0.011);
+
         if (nodeA < d) { d = nodeA; matId = 0.0; }
         if (nodeB < d) { d = nodeB; matId = 1.0; }
+        if (min(colA, colB) < d) { d = min(colA, colB); matId = 3.0; sideSign = dot(p.xz, rDir); }
 
-        // Connecting base-pair rod + central cryptographic proof core
-        float rung = sdCapsule3(p, a, b, 0.026);
-        float core = length(p - vec3(0.0, yC, 0.0)) - 0.054;
+        // Connecting base-pair glass-crystal conduit + glowing proof nucleus
+        float rung = sdCapsule3(p, a, b, 0.023);
+        float core = length(p - vec3(0.0, yC, 0.0)) - 0.052;
         if (rung < d) {
             d = rung;
             matId = 2.0;
@@ -11855,7 +12144,7 @@ float mapHelix(vec3 p, float t, out float matId, out float sideSign) {
 
 vec3 calcHelixNormal(vec3 p, float t) {
     float mTmp, sTmp;
-    float epsN = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 10.0, 0.0005, 0.0024) : 0.0022;
+    float epsN = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 10.0, 0.00045, 0.0020) : 0.0018;
     vec2 e = vec2(epsN, 0.0);
     return normalize(vec3(
         mapHelix(p + e.xyy, t, mTmp, sTmp) - mapHelix(p - e.xyy, t, mTmp, sTmp),
@@ -11867,58 +12156,79 @@ vec3 calcHelixNormal(vec3 p, float t) {
 float calcHelixSoftShadow(vec3 ro, vec3 rd, float t) {
     if (u_shadow_rays < 0.5) return 1.0;
     float res = 1.0;
-    float st = 0.025;
+    float st = 0.022;
     float mTmp, sTmp;
     for (int i = 0; i < 28; i++) {
         float h = mapHelix(ro + rd * st, t, mTmp, sTmp);
-        res = min(res, 10.0 * h / st);
-        st += clamp(h, 0.015, 0.20);
+        res = min(res, 11.0 * h / st);
+        st += clamp(h, 0.015, 0.18);
         if (res < 0.02 || st > 3.2) break;
     }
-    return clamp(res, 0.18, 1.0);
+    return clamp(res, 0.16, 1.0);
 }
 
 float calcHelixAO(vec3 p, vec3 n, float t) {
     if (u_raytrace_mode < 0.5) return 1.0;
     float occ = 0.0, sca = 1.0, mTmp, sTmp;
     for (int i = 0; i < 5; i++) {
-        float hr = 0.018 + 0.045 * float(i);
+        float hr = 0.016 + 0.044 * float(i);
         float dd = mapHelix(p + n * hr, t, mTmp, sTmp);
         occ += (hr - dd) * sca;
         sca *= 0.72;
     }
-    return clamp(1.0 - 2.8 * occ, 0.30, 1.0);
+    return clamp(1.0 - 3.0 * occ, 0.28, 1.0);
 }
 
 vec3 shadeHelixHit(vec3 p, vec3 rd, vec3 n, float matId, float sideSign, float t, float sh, float ao) {
-    vec3 lDir1 = normalize(vec3(1.2, 1.35, -1.6));
-    vec3 lDir2 = normalize(vec3(-1.1, -0.6, -1.2));
-    float diff1 = max(dot(n, lDir1), 0.0) * sh;
-    float diff2 = max(dot(n, lDir2), 0.0);
-    float spec1 = pow(max(dot(reflect(-lDir1, n), -rd), 0.0), 48.0) * sh;
-    float spec2 = pow(max(dot(reflect(-lDir2, n), -rd), 0.0), 28.0);
-    float fres = pow(1.0 - max(dot(n, -rd), 0.0), 2.6);
-    float energyWave = 0.65 + 0.35 * sin(p.y * 4.5 - t * 5.0) + u_beat * 0.35;
+    vec3 v = -rd;
+    vec3 l1 = normalize(vec3(1.25, 1.45, -1.55));
+    vec3 l2 = normalize(vec3(-1.35, -0.55, 1.05));
+    float ndv = max(dot(n, v), 0.001);
+    float ndl1 = max(dot(n, l1), 0.0) * sh;
+    float ndl2 = max(dot(n, l2), 0.0);
+    vec3 h1 = normalize(l1 + v);
+    vec3 h2 = normalize(l2 + v);
+    vec3 env = helixEnv(reflect(rd, n));
+    float fres = pow(1.0 - ndv, 3.4);
+    float dataPulse = pow(0.5 + 0.5 * sin(p.y * 5.2 - t * 5.5), 4.0) + u_beat * 0.4;
 
     if (matId < 0.5) {
-        vec3 baseGold = mix(vec3(0.92, 0.52, 0.06), vec3(1.0, 0.76, 0.24), diff1);
-        return baseGold * (0.38 * ao + diff1 * 0.88 + diff2 * 0.25 * ao)
-            + vec3(1.0, 0.96, 0.78) * spec1 * 1.95
-            + vec3(1.0, 0.72, 0.20) * fres * 0.95;
+        // BTC 24K liquid-gold metallic strand with warm internal glow
+        vec3 f0 = vec3(1.0, 0.76, 0.28);
+        vec3 fresG = f0 + (1.0 - f0) * fres;
+        float spec1 = ggxHelix(max(dot(n, h1), 0.0), 0.14) * ndl1 * 0.42;
+        float spec2 = ggxHelix(max(dot(n, h2), 0.0), 0.24) * ndl2 * 0.20;
+        return env * fresG * (1.05 * ao)
+            + vec3(0.95, 0.52, 0.08) * (0.28 * ao + ndl1 * 0.55)
+            + vec3(1.0, 0.94, 0.72) * spec1
+            + vec3(0.28, 0.85, 1.0) * spec2
+            + vec3(1.0, 0.62, 0.14) * fres * (0.55 + dataPulse * 0.35);
     } else if (matId < 1.5) {
-        vec3 baseCyan = mix(vec3(0.05, 0.78, 1.0), vec3(0.58, 0.28, 1.0), fres * 0.85);
-        return baseCyan * (0.44 * ao + diff1 * 0.85 + diff2 * 0.28 * ao)
-            + vec3(0.86, 0.98, 1.0) * spec1 * 1.85
-            + vec3(0.25, 0.92, 1.0) * spec2 * 0.55;
+        // XTB BLAKE2b sapphire-glass strand with violet subsurface rim
+        vec3 f0 = vec3(0.28, 0.88, 1.0);
+        vec3 fresC = f0 + (1.0 - f0) * fres;
+        float spec1 = ggxHelix(max(dot(n, h1), 0.0), 0.12) * ndl1 * 0.48;
+        float spec2 = ggxHelix(max(dot(n, h2), 0.0), 0.22) * ndl2 * 0.24;
+        vec3 sss = mix(vec3(0.06, 0.78, 1.0), vec3(0.62, 0.24, 1.0), fres);
+        return env * fresC * (1.02 * ao)
+            + sss * (0.34 * ao + ndl1 * 0.52)
+            + vec3(0.92, 0.99, 1.0) * spec1
+            + vec3(0.75, 0.38, 1.0) * spec2
+            + sss * fres * (0.65 + dataPulse * 0.35);
     } else if (matId < 2.5) {
-        float halfMix = smoothstep(-0.08, 0.08, sideSign);
-        vec3 rungCol = mix(vec3(0.12, 0.88, 1.0), vec3(1.0, 0.68, 0.16), halfMix);
-        return rungCol * (0.42 * ao + diff1 * 0.78 + diff2 * 0.20 * ao) * energyWave
-            + vec3(1.0, 0.98, 0.92) * spec1 * 1.25;
+        // Translucent base-pair energy bridge with travelling proof pulse
+        float halfMix = smoothstep(-0.10, 0.10, sideSign);
+        vec3 rungCol = mix(vec3(0.10, 0.88, 1.0), vec3(1.0, 0.68, 0.16), halfMix);
+        float pulseTravel = exp(-abs(abs(sideSign) - fract(t * 0.75) * 0.55) * 14.0);
+        float spec1 = ggxHelix(max(dot(n, h1), 0.0), 0.16) * ndl1 * 0.35;
+        return rungCol * (0.42 * ao + ndl1 * 0.65 + pulseTravel * 1.65)
+            + env * 0.35 * ao
+            + vec3(1.0, 0.98, 0.92) * spec1;
     }
-    return mix(vec3(1.0, 0.92, 0.70), vec3(0.60, 0.96, 1.0), 0.5 + 0.5 * sin(p.y * 3.0 - t * 3.5))
-        * (0.95 * ao + diff1 * 0.6) * energyWave
-        + vec3(1.0) * spec1 * 2.2;
+    // Platinum-gold machined collars & luminous proof nucleus
+    vec3 coreTint = mix(vec3(1.0, 0.88, 0.52), vec3(0.55, 0.96, 1.0), 0.5 + 0.5 * sin(p.y * 3.0 - t * 3.5));
+    float specC = ggxHelix(max(dot(n, h1), 0.0), 0.10) * ndl1 * 0.55;
+    return coreTint * (0.95 * ao + 0.55 * dataPulse) + env * 0.65 * ao + vec3(1.0) * specC;
 }
 
 void main() {
@@ -11926,20 +12236,24 @@ void main() {
     float t = (u_freeze_rotation > 0.5) ? 0.0 : u_time * max(0.2, u_speed_mult);
     float glow = max(0.4, u_glow_intensity);
 
-    vec3 ro = vec3(0.0, 0.0, -2.85 / max(0.35, u_scale));
-    vec3 rd = normalize(vec3(uv, 1.35));
-    mat3 cam = rotZ(0.20) * rotY(u_rotation.y + t * 0.28) * rotX(u_rotation.x);
+    vec3 ro = vec3(0.0, 0.0, -2.88 / max(0.35, u_scale));
+    vec3 rd = normalize(vec3(uv, 1.40));
+    mat3 cam = rotZ(0.20) * rotY(u_rotation.y + t * 0.26) * rotX(u_rotation.x);
     ro = cam * ro;
     rd = cam * rd;
 
-    // Deep cosmic backdrop with crisp anti-aliased starfield
-    vec3 col = mix(vec3(0.010, 0.014, 0.034), vec3(0.045, 0.022, 0.075), exp(-length(uv) * 1.55));
-    float st1 = starField(uv + vec2(t * 0.012, -t * 0.008), 11.0, t);
-    float st2 = starField(uv + vec2(-t * 0.007, t * 0.010), 21.0, t * 1.2 + 3.0);
-    col += vec3(0.65, 0.85, 1.0) * st1 * 0.55 + vec3(1.0, 0.82, 0.55) * st2 * 0.35;
+    // Deep layered cosmic nebula + crisp multi-scale bokeh starfield
+    float neb1 = vNoise3(vec3(uv * 2.4 + vec2(0.0, -t * 0.06), t * 0.04));
+    float neb2 = vNoise3(vec3(uv * 5.2 - vec2(t * 0.04, 0.0), 2.5));
+    vec3 col = mix(vec3(0.008, 0.012, 0.028), vec3(0.055, 0.024, 0.095), neb1 * exp(-length(uv) * 0.85));
+    col += vec3(0.04, 0.24, 0.42) * smoothstep(0.45, 0.85, neb2) * exp(-length(uv) * 1.1) * 0.42;
+    col += vec3(0.45, 0.22, 0.05) * smoothstep(0.55, 0.92, neb1) * exp(-length(uv - vec2(0.3, -0.2)) * 1.4) * 0.28;
+    float st1 = starField(uv + vec2(t * 0.010, -t * 0.007), 10.0, t);
+    float st2 = starField(uv + vec2(-t * 0.006, t * 0.009), 20.0, t * 1.2 + 3.0);
+    col += vec3(0.68, 0.88, 1.0) * st1 * 0.72 + vec3(1.0, 0.82, 0.50) * st2 * 0.45;
 
     int maxSteps = (u_raymarch_steps > 1.0) ? int(clamp(u_raymarch_steps, 40.0, 160.0)) : 84;
-    float hitEps = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 4.0, 0.0002, 0.0022) : 0.0018;
+    float hitEps = (u_ray_precision > 0.00001) ? clamp(u_ray_precision * 4.0, 0.00018, 0.0020) : 0.0016;
 
     float dist = 0.0;
     float matId = 0.0;
@@ -11952,9 +12266,9 @@ void main() {
         if (i >= maxSteps) break;
         vec3 p = ro + rd * dist;
         float d = mapHelix(p, t, matId, sideSign);
-        if (matId < 0.5) auraA += 0.0048 / (0.032 + abs(d));
-        else if (matId < 1.5) auraB += 0.0048 / (0.032 + abs(d));
-        else if (matId > 2.5) auraCore += 0.0042 / (0.028 + abs(d));
+        if (matId < 0.5) auraA += 0.0046 / (0.032 + abs(d));
+        else if (matId < 1.5) auraB += 0.0046 / (0.032 + abs(d));
+        else if (matId > 2.5) auraCore += 0.0052 / (0.026 + abs(d));
         if (d < hitEps) { hit = true; break; }
         dist += d * 0.78;
         if (dist > 9.0) break;
@@ -11963,17 +12277,17 @@ void main() {
     if (hit) {
         vec3 p = ro + rd * dist;
         vec3 n = calcHelixNormal(p, t);
-        vec3 lDir1 = normalize(vec3(1.2, 1.35, -1.6));
-        float sh = calcHelixSoftShadow(p + n * 0.012, lDir1, t);
+        vec3 l1 = normalize(vec3(1.25, 1.45, -1.55));
+        float sh = calcHelixSoftShadow(p + n * 0.012, l1, t);
         float ao = calcHelixAO(p, n, t);
         col = shadeHelixHit(p, rd, n, matId, sideSign, t, sh, ao);
 
-        // Multi-Bounce Raytraced Reflections (BTC Gold <-> XTB Cyan strands reflect each other on High/Ultra RT!)
+        // Multi-Bounce Raytraced Reflections (BTC Gold <-> XTB Cyan strands reflect each other!)
         if (u_raytrace_mode > 0.5 && u_ray_bounces >= 1.0) {
             int maxB = (u_ray_bounces >= 1.5) ? 2 : 1;
             vec3 rRo = p + n * 0.012;
             vec3 rRd = reflect(rd, n);
-            float wRefl = 0.42;
+            float wRefl = 0.46;
             for (int b = 0; b < 2; b++) {
                 if (b >= maxB) break;
                 float rDist = 0.0;
@@ -11982,7 +12296,7 @@ void main() {
                 for (int j = 0; j < 44; j++) {
                     vec3 rp = rRo + rRd * rDist;
                     float rdVal = mapHelix(rp, t, rMat, rSide);
-                    if (rdVal < 0.0025) { rHit = true; break; }
+                    if (rdVal < 0.0024) { rHit = true; break; }
                     rDist += rdVal * 0.82;
                     if (rDist > 5.0) break;
                 }
@@ -11995,21 +12309,22 @@ void main() {
                     rRd = reflect(rRd, rn);
                     wRefl *= 0.44;
                 } else {
+                    col += helixEnv(rRd) * wRefl * 0.25;
                     break;
                 }
             }
         }
-
-        // Subtle depth fog into cosmic void
-        col = mix(col, vec3(0.015, 0.018, 0.042), smoothstep(4.2, 8.8, dist));
+        col = mix(col, vec3(0.012, 0.016, 0.036), smoothstep(4.2, 8.8, dist));
     }
 
-    col += vec3(1.0, 0.58, 0.12) * auraA * 0.065 * glow;
-    col += vec3(0.14, 0.86, 1.0) * auraB * 0.065 * glow;
-    col += vec3(0.95, 0.92, 1.0) * auraCore * 0.055 * glow;
+    col += vec3(1.0, 0.60, 0.14) * auraA * 0.068 * glow;
+    col += vec3(0.12, 0.86, 1.0) * auraB * 0.068 * glow;
+    col += vec3(0.98, 0.92, 0.78) * auraCore * 0.065 * glow;
+
+    col *= 1.0 - dot(uv, uv) * 0.14;
     col = hueShift(col, u_hue_shift);
-    col = col / (1.0 + col * 0.26);
-    gl_FragColor = vec4(col, 1.0);
+    col = acesHelix(col * 1.06);
+    gl_FragColor = vec4(pow(max(col, 0.0), vec3(0.96)), 1.0);
 }
 """,
     '63. Zero-Knowledge Cryptographic Dome': """#version 120
@@ -12168,6 +12483,10 @@ float starField(vec2 uv, float scale, float t) {
     return smoothstep(rad, 0.0, d) * twinkle * smoothstep(0.72, 0.99, r1);
 }
 
+vec3 acesDome(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
 float hexGridDist(vec2 p) {
     p *= vec2(1.0, 1.1547005);
     vec2 r = vec2(1.0, 1.7320508);
@@ -12180,90 +12499,169 @@ float hexGridDist(vec2 p) {
     return 0.5 - d;
 }
 
+// Sculpted 3D inner Zero-Knowledge polyhedral crystal + twin gyroscopic orbital rings inside the dome
+float mapZkCore(vec3 p, float t, out float cMat) {
+    cMat = 0.0;
+    vec3 q = rotY(t * 0.65) * rotX(t * 0.42) * p;
+    vec3 aq = abs(q);
+    // Faceted golden octahedron-icosahedron core
+    float oct = (aq.x + aq.y + aq.z - 0.46) * 0.57735;
+    float cut = max(max(aq.x, aq.y), aq.z) - 0.34;
+    float core = max(oct, cut);
+
+    vec3 r1 = rotZ(0.55) * rotX(t * 0.85) * p;
+    float ring1 = sdTorus(r1, vec2(0.64, 0.015 + u_bass * 0.006));
+    vec3 r2 = rotX(-0.65) * rotY(-t * 0.70) * p;
+    float ring2 = sdTorus(r2, vec2(0.76, 0.012 + u_treble * 0.005));
+
+    float d = core;
+    if (ring1 < d) { d = ring1; cMat = 1.0; }
+    if (ring2 < d) { d = ring2; cMat = 2.0; }
+    return d;
+}
+
+vec3 calcZkCoreNormal(vec3 p, float t) {
+    float m;
+    vec2 e = vec2(0.0018, 0.0);
+    return normalize(vec3(
+        mapZkCore(p + e.xyy, t, m) - mapZkCore(p - e.xyy, t, m),
+        mapZkCore(p + e.yxy, t, m) - mapZkCore(p - e.yxy, t, m),
+        mapZkCore(p + e.yyx, t, m) - mapZkCore(p - e.yyx, t, m)
+    ));
+}
+
 void main() {
     vec2 uv = (v_uv - 0.5) * (u_resolution / min(u_resolution.x, u_resolution.y));
     float t = (u_freeze_rotation > 0.5) ? 0.0 : u_time * max(0.2, u_speed_mult);
     float glow = max(0.4, u_glow_intensity);
 
-    vec3 ro = vec3(0.0, 0.0, -2.7 / max(0.35, u_scale));
-    vec3 rd = normalize(vec3(uv, 1.35));
-    mat3 rot = rotY(u_rotation.y + t * 0.28) * rotX(u_rotation.x + sin(t * 0.22) * 0.22);
+    vec3 ro = vec3(0.0, 0.0, -2.75 / max(0.35, u_scale));
+    vec3 rd = normalize(vec3(uv, 1.42));
+    mat3 rot = rotY(u_rotation.y + t * 0.24) * rotX(u_rotation.x + sin(t * 0.20) * 0.20);
     ro = rot * ro;
     rd = rot * rd;
 
-    vec3 col = mix(vec3(0.012, 0.018, 0.042), vec3(0.05, 0.03, 0.10), exp(-length(uv) * 1.9));
-    // Ray-sphere intersection with Zero-Knowledge energy dome (R = 1.0)
-    float R = 1.0 + u_bass * 0.04;
+    // Deep cathedral space backdrop with subtle volumetric rays & crisp stars
+    vec3 col = mix(vec3(0.007, 0.012, 0.030), vec3(0.042, 0.022, 0.088), exp(-length(uv) * 1.65));
+    col += vec3(0.68, 0.86, 1.0) * starField(uv + vec2(t * 0.008, -t * 0.006), 12.0, t) * 0.65;
+    col += vec3(1.0, 0.80, 0.45) * starField(uv + vec2(-t * 0.005, t * 0.008), 22.0, t * 1.3 + 2.0) * 0.38;
+
+    float R = 1.02 + u_bass * 0.035;
     float b = dot(ro, rd);
     float c = dot(ro, ro) - R * R;
     float disc = b * b - c;
 
-    // Outer atmospheric shield halo
+    // Outer sapphire-gold atmospheric corona + volumetric radial beams
     float dClosest = length(ro + rd * max(0.0, -b));
-    col += vec3(0.14, 0.86, 1.0) * exp(-abs(dClosest - R) * 9.0) * 0.55 * glow;
+    float beamAng = atan(uv.y, uv.x);
+    float rays = pow(0.5 + 0.5 * sin(beamAng * 12.0 - t * 0.7), 6.0);
+    col += vec3(0.12, 0.84, 1.0) * exp(-abs(dClosest - R) * 10.0) * 0.65 * glow;
+    col += vec3(1.0, 0.68, 0.22) * rays * exp(-length(uv) * 2.4) * 0.32 * glow;
 
+    // 1. Raymarch the 3D Golden ZK Crystal Nucleus + Orbital Rings inside the dome
+    int coreSteps = (u_raymarch_steps > 1.0) ? int(clamp(u_raymarch_steps * 0.5, 32.0, 96.0)) : 56;
+    float cDist = max(0.0, -b - R);
+    float cMat = 0.0;
+    float coreAura = 0.0;
+    bool coreHit = false;
+    for (int i = 0; i < 96; i++) {
+        if (i >= coreSteps) break;
+        vec3 cp = ro + rd * cDist;
+        float cd = mapZkCore(cp, t, cMat);
+        coreAura += 0.0055 / (0.035 + abs(cd));
+        if (cd < 0.0018) { coreHit = true; break; }
+        cDist += cd * 0.85;
+        if (cDist > -b + R) break;
+    }
+    if (coreHit) {
+        vec3 cp = ro + rd * cDist;
+        vec3 cn = calcZkCoreNormal(cp, t);
+        vec3 lKey = normalize(vec3(1.1, 1.4, -1.3));
+        vec3 lRim = normalize(vec3(-1.3, -0.4, 0.9));
+        float ndl = max(dot(cn, lKey), 0.0);
+        float ndl2 = max(dot(cn, lRim), 0.0);
+        float spec = pow(max(dot(cn, normalize(lKey - rd)), 0.0), 88.0);
+        float fresC = pow(1.0 - max(dot(cn, -rd), 0.0), 3.0);
+        if (cMat < 0.5) {
+            vec3 goldCore = vec3(1.0, 0.72, 0.20) * (0.28 + ndl * 1.15)
+                + vec3(0.20, 0.76, 1.0) * ndl2 * 0.35
+                + vec3(1.0, 0.95, 0.76) * spec * 2.8
+                + vec3(1.0, 0.78, 0.30) * fresC * 0.95;
+            col = mix(col, goldCore, 0.98);
+        } else {
+            vec3 rCol = (cMat < 1.5) ? vec3(1.0, 0.72, 0.20) : vec3(0.18, 0.90, 1.0);
+            col = mix(col, rCol * (0.55 + ndl * 1.0) + vec3(1.0) * spec * 2.4, 0.95);
+        }
+    }
+    col += vec3(1.0, 0.68, 0.18) * coreAura * 0.052 * glow;
+
+    // 2. Crystal-Clear Translucent Geodesic Glass Dome (razor-thin laser lattice + Fresnel shell + 2-Bounce RT)
     if (disc > 0.0) {
         float sqrtD = sqrt(disc);
-        // Evaluate BOTH front and back hemispheres for true translucent geodesic glass depth!
+        vec3 lKey = normalize(vec3(0.85, 1.0, -1.2));
         for (int pass = 0; pass < 2; pass++) {
             float tHit = (pass == 0) ? (-b - sqrtD) : (-b + sqrtD);
             if (tHit <= 0.0) continue;
             vec3 p = ro + rd * tHit;
             vec3 n = normalize(p);
-            float fres = pow(1.0 - abs(dot(n, rd)), 2.2);
-            // Spherical hex tiling coordinates
+            float ndv = abs(dot(n, rd));
+            float fres = pow(1.0 - ndv, 3.0);
             vec2 sphUv = vec2(atan(n.z, n.x) * 3.1831, asin(clamp(n.y, -0.999, 0.999)) * 3.1831);
-            float hd = hexGridDist(sphUv * 2.4);
-            float hexEdge = smoothstep(0.08, 0.015, hd);
-            // Sweeping golden ZK proof verification wave across latitude
-            float wave = exp(-abs(n.y - sin(t * 1.25) * 0.95) * 11.0);
-            float weight = (pass == 0) ? 1.0 : 0.42;
-            vec3 shieldCol = mix(vec3(0.10, 0.85, 1.0), vec3(0.64, 0.34, 1.0), 0.5 + 0.5 * n.y);
-            shieldCol = mix(shieldCol, vec3(1.0, 0.72, 0.18), wave * 0.9);
-            col += shieldCol * (hexEdge * (0.75 + wave * 1.4 + u_beat * 0.4) + fres * 0.65) * weight * glow;
+            // Open architectural geodesic hexagons with razor-thin luminous seams so core shines clearly!
+            float hd = hexGridDist(sphUv * 1.55);
+            float hexEdge = smoothstep(0.024, 0.005, hd);
+            // Sweeping golden ZK proof verification meridian wave
+            float wave = exp(-abs(n.y - sin(t * 1.15) * 0.92) * 14.0);
+            float weight = (pass == 0) ? 1.0 : 0.24;
+            vec3 glassTint = mix(vec3(0.08, 0.56, 0.94), vec3(0.52, 0.24, 0.96), 0.5 + 0.5 * n.y);
+            vec3 seamCol = mix(vec3(0.18, 0.92, 1.0), vec3(1.0, 0.76, 0.24), clamp(wave * 1.3 + 0.22, 0.0, 1.0));
+            // Crisp specular glint on outer sapphire optical glass dome
+            float domeSpec = (pass == 0) ? pow(max(dot(n, normalize(lKey - rd)), 0.0), 120.0) * 2.4 : 0.0;
+            // Fade interior lattice slightly near center so the 3D golden nucleus pops in crystal clarity
+            float rimMask = 0.32 + 0.68 * fres;
+            col += (seamCol * hexEdge * (0.72 + wave * 1.65 + u_beat * 0.35) * rimMask
+                + glassTint * fres * 1.15) * weight * glow
+                + vec3(0.92, 0.97, 1.0) * domeSpec;
         }
+
         // True Raytraced Multi-Bounce Internal Glass Reflections & Chromatic Refraction on High/Ultra RT
         if (u_raytrace_mode > 0.5 && u_ray_bounces >= 1.0) {
             float tFront = -b - sqrtD;
             if (tFront > 0.0) {
                 vec3 pF = ro + rd * tFront;
                 vec3 nF = normalize(pF);
-                vec3 rDir = refract(rd, nF, 0.78);
+                float fEdge = pow(1.0 - abs(dot(nF, rd)), 2.0);
+                vec3 rDir = refract(rd, nF, 0.76);
                 int maxB = (u_ray_bounces >= 1.5) ? 2 : 1;
                 vec3 curP = pF;
                 vec3 curD = normalize(rDir);
-                float att = 0.52;
+                float att = 0.38 * (0.25 + 0.75 * fEdge);
                 for (int bi = 0; bi < 2; bi++) {
                     if (bi >= maxB) break;
-                    // Analytical ray-sphere bounce inside geodesic crystal dome
                     float tChord = -2.0 * dot(curP, curD);
                     if (tChord <= 0.01) break;
                     vec3 nextP = curP + curD * tChord;
                     vec3 inN = -normalize(nextP);
                     vec2 bUv = vec2(atan(nextP.z, nextP.x) * 3.1831, asin(clamp(nextP.y / R, -0.999, 0.999)) * 3.1831);
-                    float bHex = smoothstep(0.075, 0.012, hexGridDist(bUv * 2.4));
-                    float bWave = exp(-abs(nextP.y / R - sin(t * 1.25) * 0.95) * 10.0);
-                    // Chromatic prism shift between bounce 1 (cyan-gold) and bounce 2 (violet-gold)
-                    vec3 bTint = (bi == 0) ? vec3(0.35, 0.92, 1.0) : vec3(1.0, 0.72, 0.25);
-                    col += bTint * (bHex * (0.85 + bWave * 1.2) + 0.14) * att * glow;
-                    // Specular reflection of inner golden core
+                    float bHex = smoothstep(0.024, 0.005, hexGridDist(bUv * 1.55));
+                    float bWave = exp(-abs(nextP.y / R - sin(t * 1.15) * 0.92) * 12.0);
+                    vec3 bTint = (bi == 0) ? vec3(0.28, 0.92, 1.0) : vec3(1.0, 0.74, 0.24);
+                    col += bTint * (bHex * (0.80 + bWave * 1.35) + 0.08) * att * glow;
                     vec3 toCore = normalize(-nextP);
-                    float coreSpec = pow(max(dot(reflect(-toCore, inN), -curD), 0.0), 16.0);
-                    col += vec3(1.0, 0.82, 0.35) * coreSpec * 0.65 * att;
+                    float coreSpec = pow(max(dot(reflect(-toCore, inN), -curD), 0.0), 28.0);
+                    col += vec3(1.0, 0.80, 0.30) * coreSpec * 0.85 * att;
                     curP = nextP;
                     curD = reflect(curD, inN);
-                    att *= 0.55;
+                    att *= 0.54;
                 }
             }
         }
-        // Inner floating cryptographic nucleus
-        float core = exp(-length(uv) * 7.5);
-        col += vec3(1.0, 0.78, 0.28) * core * (0.9 + u_beat * 0.5) * glow;
     }
 
+    col *= 1.0 - dot(uv, uv) * 0.14;
     col = hueShift(col, u_hue_shift);
-    col = 1.0 - exp(-col * 1.08);
-    gl_FragColor = vec4(col, 1.0);
+    col = acesDome(col * 1.05);
+    gl_FragColor = vec4(pow(max(col, 0.0), vec3(0.96)), 1.0);
 }
 """,
     '64. Veritas Sovereign Genesis Beacon': """#version 120
