@@ -61,6 +61,12 @@ QWidget#NotaryWidget {
     font-family: "Segoe UI", sans-serif;
     font-size: 12px;
 }
+QWidget#NotaryWidget QLabel,
+QWidget#NotaryWidget QCheckBox,
+QWidget#NotaryWidget QRadioButton {
+    color: #e6edf3;
+    background: transparent;
+}
 QGroupBox {
     border: 1px solid #263245;
     border-radius: 6px;

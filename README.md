@@ -1,5 +1,7 @@
 # Veritas Notary Desktop (`veritas-notary-desktop` v21.6.0)
 
+![Veritas Notary Desktop v21.6.0 — Layer 3 Sovereign Notary & 60 FPS OpenGL Workbench](doc/media/hero_showcase.png)
+
 > **Layer 3 — Sovereign Desktop Notary & Optional Visual Workbench.**  
 > License: **Apache-2.0** (code + Rust core; see [LICENSE](LICENSE) and [NOTICE](NOTICE)) · **CC-BY-4.0** (documentation under `doc/`).
 
@@ -19,11 +21,11 @@ While all cryptographic sealing and verification run headless and fail-closed vi
 - **3D Glass Plate HUD (`3d_glass_plate`)** — layered cryogenic mist & vapor tendrils, L-reticle corner optics, rotating horological astrolabe, animated microcircuit data pulses, cursor AR-sapphire sheen, and proportional lower-chamber resizing (`40%–300%` via bottom-bezel drag, `Shift + Mouse Wheel`, right-click menu, or Customizer slider).
 - **Multi-Bounce Ray Tracing in 6 Flagship 3D Shaders** — physically grounded reflections, soft shadows, ambient occlusion, and refraction/dispersion driven by `u_raytrace_mode` (`Standard` / `High` / `Ultra RT`) across *Golden Satoshi Monolith*, *Sovereign Coin PBR 3D*, *Liquid Gold Mercury Ocean*, *Crystal Prism Chamber*, *BTC / XTB Dual-Chain Helix 3D*, and *Zero-Knowledge Cryptographic Dome*.
 
-| 3D Glass Plate HUD (Atmospheric Mist & Optical Details) | Proportional Lower-Chamber Scaling (40%–300%) |
+| 3D Glass Plate HUD (Atmospheric Optics & Proportional Chamber) | Fail-Closed Notary Widget (`veritas-lite 1.1.3`) |
 | :---: | :---: |
-| ![3D Glass Plate HUD with rising cryogenic mist and optical reticles](doc/media/hud_3d_mist_details.png) | ![Proportional lower-chamber scaling on 3D Glass Plate HUD](doc/media/hud_proportional_height.png) |
+| ![3D Glass Plate HUD Showcase](doc/media/hud_3d_glass_showcase.png) | ![Veritas Notary Widget — Fail-Closed Verification & Epistemic Mass](doc/media/notary_workbench.png) |
 
-![Multi-Bounce Ray Tracing comparison: Standard vs Ultra RT across 6 flagship 3D shaders](doc/media/shaders_rt_standard_vs_ultra.png)
+![Flagship 3D Shaders — Multi-Bounce OpenGL Ultra Ray Tracing](doc/media/shaders_ultra_rt_gallery.png)
 
 ## Download & Run
 
