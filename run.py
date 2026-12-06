@@ -72,7 +72,7 @@ def main() -> None:
                 import ctypes
                 ctypes.windll.user32.MessageBoxW(
                     0,
-                    f"Nie udało się uruchomić aplikacji Veritas Timechain:\n\n{err}\n\nUruchom: check_deps.py lub skrypty\\04_install_python_deps.bat aby zainstalować wymagane biblioteki.",
+                    f"Nie udało się uruchomić aplikacji Veritas Timechain:\n\n{err}\n\nUruchom: check_deps.py lub scripts\\04_install_python_deps.bat aby zainstalować wymagane biblioteki.",
                     "Błąd Startu — Veritas Timechain",
                     0x10 | 0x10000
                 )

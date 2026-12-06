@@ -96,7 +96,7 @@ claim: "Release pilot-corpus-demo@0.1.0-fictional; integrity over manifest only.
 ### 3) Integrity Gate + verify
 
 ```bat
-python skrypty\veritas_integrity_gate.py --bundle path\to\bundle_ai.json --content path\to\manifest.json
+python scripts\veritas_integrity_gate.py --bundle path\to\bundle_ai.json --content path\to\manifest.json
 python veritas_ai_verify.py path\to\bundle_ai.json --content path\to\manifest.json
 ```
 

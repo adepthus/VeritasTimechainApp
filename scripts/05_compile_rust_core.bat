@@ -27,7 +27,7 @@ REM 1. Check Rust
 where cargo >nul 2>&1
 if !ERRORLEVEL! NEQ 0 (
     echo [BLAD] Brak kompilatora Rust!
-    echo        Uruchom najpierw: skrypty\03_install_rust_toolchain.bat
+    echo        Uruchom najpierw: scripts\03_install_rust_toolchain.bat
     echo        Lub zainstaluj recznie: https://rustup.rs
     pause
     exit /b 1

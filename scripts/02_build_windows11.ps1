@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Veritas Timechain Suite (v21.6.0) — PowerShell Build Script
 # Target: Windows 11 x64 (compatible with Windows 10 x64)
 #
@@ -11,7 +11,7 @@
 $ErrorActionPreference = "Stop"
 $BuildVer = "21.6.0"
 
-# Navigate to project root (script may live in repo root OR skrypty/)
+# Navigate to project root (script may live in repo root OR scripts/)
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 if (Test-Path (Join-Path $ScriptDir "timechain.spec")) {
     $ProjDir = $ScriptDir
@@ -294,7 +294,7 @@ if (Test-Path $exePath) {
 }
 
 Write-Host "[*] Kontrola ABI _internal (mieszanka cp3xx albo obcy interpreter)..." -ForegroundColor Yellow
-& $venvPython "skrypty\check_frozen_abi.py" "dist\VeritasTimechain\_internal"
+& $venvPython "scripts\check_frozen_abi.py" "dist\VeritasTimechain\_internal"
 if ($LASTEXITCODE -ne 0) {
     Write-Error "[BLAD] Kontrola ABI _internal nie powiodla sie."
     exit 1
@@ -350,7 +350,7 @@ if (Get-Command "iscc.exe" -ErrorAction SilentlyContinue) {
 if ($isccPath) {
     Write-Host "[*] Wykryto Inno Setup: $isccPath" -ForegroundColor Yellow
     $iss = $null
-    foreach ($c in @("skrypty\06_installer.iss", "06_installer.iss", "installer.iss")) {
+    foreach ($c in @("scripts\06_installer.iss", "06_installer.iss", "installer.iss")) {
         if (Test-Path $c) { $iss = $c; break }
     }
     if ($iss) {

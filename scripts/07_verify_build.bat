@@ -37,7 +37,7 @@ for %%F in (
     run.py
     timechain_app_qt.py
     timechain.spec
-    "skrypty\06_installer.iss"
+    "scripts\06_installer.iss"
     requirements.txt
     requirements-core.txt
     pyproject.toml
@@ -222,14 +222,14 @@ REM ============================================
 REM 6. SKRYPTY BUDOWANIA
 REM ============================================
 echo.
-echo --- [6/7] Skrypty budowania (skrypty/) ---
+echo --- [6/7] Skrypty budowania (scripts/) ---
 for %%S in (
-    "skrypty\01_build_windows11.bat"
-    "skrypty\02_build_windows11.ps1"
-    "skrypty\03_install_rust_toolchain.bat"
-    "skrypty\04_install_python_deps.bat"
-    "skrypty\05_compile_rust_core.bat"
-    "skrypty\06_installer.iss"
+    "scripts\01_build_windows11.bat"
+    "scripts\02_build_windows11.ps1"
+    "scripts\03_install_rust_toolchain.bat"
+    "scripts\04_install_python_deps.bat"
+    "scripts\05_compile_rust_core.bat"
+    "scripts\06_installer.iss"
 ) do (
     if exist %%S (
         echo   [OK] %%~nxS
@@ -244,7 +244,7 @@ REM ============================================
 echo.
 echo --- [6b] Zbudowana binarka dist\VeritasTimechain ---
 if exist "dist\VeritasTimechain\VeritasTimechain.exe" (
-    python skrypty\check_frozen_abi.py "dist\VeritasTimechain\_internal"
+    python scripts\check_frozen_abi.py "dist\VeritasTimechain\_internal"
     if !ERRORLEVEL! NEQ 0 (
         echo   [BLAD] check_frozen_abi.py wykryl niezgodnosc ABI w bundlu.
         set /a ERRORS+=1
@@ -278,12 +278,12 @@ if !ERRORS! EQU 0 (
     echo   [SUKCES] Projekt jest gotowy do kompilacji!
     echo.
     echo   Kolejnosc budowania:
-    echo     1. skrypty\04_install_python_deps.bat  ^(instalacja bibliotek^)
-    echo     2. skrypty\05_compile_rust_core.bat     ^(kompilacja Rust, opcjonalne^)
-    echo     3. skrypty\01_build_windows11.bat       ^(pelna kompilacja EXE + instalator^)
+    echo     1. scripts\04_install_python_deps.bat  ^(instalacja bibliotek^)
+    echo     2. scripts\05_compile_rust_core.bat     ^(kompilacja Rust, opcjonalne^)
+    echo     3. scripts\01_build_windows11.bat       ^(pelna kompilacja EXE + instalator^)
     echo.
     echo   Lub w jednym kroku:
-    echo     skrypty\01_build_windows11.bat          ^(zrobi wszystko automatycznie^)
+    echo     scripts\01_build_windows11.bat          ^(zrobi wszystko automatycznie^)
 ) else (
     echo   [BLAD] Znaleziono !ERRORS! bledow krytycznych!
     echo          Napraw brakujace pliki przed proba kompilacji.

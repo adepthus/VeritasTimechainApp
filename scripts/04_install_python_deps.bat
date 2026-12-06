@@ -10,7 +10,7 @@ REM                 screeninfo, pikepdf, reportlab, opentimestamps, keyring,
 REM                 z3-solver, hwi, msgpack, psutil
 REM   - Build:      pyinstaller, maturin, wheel, setuptools
 REM
-REM Usage: uruchom z katalogu projektu lub z katalogu skrypty/
+REM Usage: uruchom z katalogu projektu lub z katalogu scripts/
 REM ==============================================================================
 setlocal enabledelayedexpansion
 
@@ -141,7 +141,7 @@ echo ===========================================================================
 echo.
 echo Nastepne kroki:
 echo   - Uruchom diagnostyke: python check_deps.py
-echo   - Zbuduj aplikacje:    skrypty\01_build_windows11.bat
+echo   - Zbuduj aplikacje:    scripts\01_build_windows11.bat
 echo.
 
 popd

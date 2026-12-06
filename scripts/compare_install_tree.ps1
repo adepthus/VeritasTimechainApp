@@ -1,6 +1,6 @@
 # Porownanie drzewa dist\VeritasTimechain z zainstalowana kopia.
 # Uzycie:
-#   powershell -File skrypty\compare_install_tree.ps1 -Right "C:\Program Files\Veritas Timechain"
+#   powershell -File scripts\compare_install_tree.ps1 -Right "C:\Program Files\Veritas Timechain"
 param(
     [string]$Left = "dist\VeritasTimechain",
     [string]$Right = ""

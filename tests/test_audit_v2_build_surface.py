@@ -50,7 +50,7 @@ def test_spec_no_upx_no_removed_kwargs():
 
 
 def test_installer_valid_guid():
-    src = open(os.path.join(HERE, "skrypty", "06_installer.iss"), encoding="utf-8").read()
+    src = open(os.path.join(HERE, "scripts", "06_installer.iss"), encoding="utf-8").read()
     m = re.search(r"AppId=\{\{([0-9A-Fa-f-]{36})\}\}", src)
     assert m, "AppId musi być hex GUID"
     assert "ArchitecturesInstallIn64BitMode" in src

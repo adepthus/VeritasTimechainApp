@@ -1114,24 +1114,24 @@ def test_p0_11_packaging_manifest_spec_and_scripts():
         assert f'"{mod}"' in spec_text, f"P0.11: {mod} missing from timechain.spec hiddenimports"
     assert "_selected_core" in spec_text
 
-    # skrypty/07_verify_build.bat checks skrypty\06_installer.iss (not root installer.iss)
-    bat_text = (ROOT / "skrypty" / "07_verify_build.bat").read_text(encoding="utf-8")
-    assert r'"skrypty\06_installer.iss"' in bat_text
+    # scripts/07_verify_build.bat checks scripts\06_installer.iss (not root installer.iss)
+    bat_text = (ROOT / "scripts" / "07_verify_build.bat").read_text(encoding="utf-8")
+    assert r'"scripts\06_installer.iss"' in bat_text
     assert not re.search(r"(?m)^\s+installer\.iss\s*$", bat_text)
 
     # Unified 21.6.0 version across build ps1 and installer iss
-    iss_text = (ROOT / "skrypty" / "06_installer.iss").read_text(encoding="utf-8")
+    iss_text = (ROOT / "scripts" / "06_installer.iss").read_text(encoding="utf-8")
     assert '#define MyAppVersion "21.6.0"' in iss_text
-    ps1_text = (ROOT / "skrypty" / "02_build_windows11.ps1").read_text(encoding="utf-8")
+    ps1_text = (ROOT / "scripts" / "02_build_windows11.ps1").read_text(encoding="utf-8")
     assert '$BuildVer = "21.6.0"' in ps1_text
 
     # check_frozen_abi.py matches cp39 as well as cp312/cp313
-    sys.path.insert(0, str(ROOT / "skrypty"))
+    sys.path.insert(0, str(ROOT / "scripts"))
     import check_frozen_abi
     assert check_frozen_abi._TAG.findall("veritas_core.cp39-win_amd64.pyd") == ["39"]
     assert check_frozen_abi._TAG.findall("veritas_core.cp313-win_amd64.pyd") == ["313"]
 
     # veritas_integrity_gate.py exposes --require-signature and --require-canonical-mass
-    gate_text = (ROOT / "skrypty" / "veritas_integrity_gate.py").read_text(encoding="utf-8")
+    gate_text = (ROOT / "scripts" / "veritas_integrity_gate.py").read_text(encoding="utf-8")
     assert "--require-signature" in gate_text
     assert "--require-canonical-mass" in gate_text

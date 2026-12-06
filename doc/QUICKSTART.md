@@ -143,7 +143,7 @@ Opis: [examples/MANIFEST_PACK.md](examples/MANIFEST_PACK.md).
 Bramka procesowa wokół `veritas_ai_verify`: exit `0` tylko gdy paczka AI zgadza się z podanym plikiem treści (hash + struktura). To jest **audit trail / integralność**, **nie** conformity (AI Act ani inna) i **nie** ocena semantycznej prawdy treści.
 
 ```bat
-python skrypty\veritas_integrity_gate.py --bundle bundle.json --content manifest.json
+python scripts\veritas_integrity_gate.py --bundle bundle.json --content manifest.json
 ```
 
 Szablon workflow (nie włącza sam z siebie publicznego CI): [`.github/workflows/veritas-integrity.yml`](../.github/workflows/veritas-integrity.yml).
@@ -200,7 +200,7 @@ Na **świeżym** profilu / po czystym starcie:
 - [x] Paczka AI w `test_cold_path_bundle_verify_manifest_gate`
 - [x] `veritas_ai_verify.py --content` → `OK`; zły plik → nonzero
 - [x] `build_manifest` dwa razy → ten sam słownik
-- [x] `skrypty/veritas_integrity_gate.py` → exit 0
+- [x] `scripts/veritas_integrity_gate.py` → exit 0
 - [ ] (opcjonalnie) OTS / własny RPC — kotwica widoczna w dowodzie  
 
 Gate **A→B**: ta lista na zielono + ten QUICKSTART istnieje.
@@ -230,7 +230,7 @@ Manifest → seal → Integrity Gate → Human Receipt (audit trail, **nie** con
 
 1. Wypełnij smoke §6.  
 2. Zapisz jedną paczkę AI jako przykład design-partnera.  
-3. Kolejny krok operacyjny: portable/EXE ze skryptów w `skrypty/`, albo rozmowa z design partnerem. Nie obiecuj certyfikatu zgodności.
+3. Kolejny krok operacyjny: portable/EXE ze skryptów w `scripts/`, albo rozmowa z design partnerem. Nie obiecuj certyfikatu zgodności.
 
 ---
 

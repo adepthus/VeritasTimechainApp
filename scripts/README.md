@@ -20,7 +20,7 @@
 
 ### Opcja A: Pełna automatyczna kompilacja
 ```cmd
-skrypty\01_build_windows11.bat
+scripts\01_build_windows11.bat
 ```
 Skrypt automatycznie: wykryje Python, utworzy `.venv`, zainstaluje zależności, skompiluje Rust (jeśli dostępny), zbuduje `.EXE` i instalator.
 
@@ -28,19 +28,19 @@ Skrypt automatycznie: wykryje Python, utworzy `.venv`, zainstaluje zależności,
 ```cmd
 REM 1. Zainstaluj Python 3.12 x64 z https://www.python.org/
 REM 2. (Opcjonalnie) Zainstaluj Rust:
-skrypty\03_install_rust_toolchain.bat
+scripts\03_install_rust_toolchain.bat
 
 REM 3. Zainstaluj biblioteki Python:
-skrypty\04_install_python_deps.bat
+scripts\04_install_python_deps.bat
 
 REM 4. (Opcjonalnie) Skompiluj rdzeń Rust:
-skrypty\05_compile_rust_core.bat
+scripts\05_compile_rust_core.bat
 
 REM 5. Zbuduj .EXE + Instalator:
-skrypty\01_build_windows11.bat
+scripts\01_build_windows11.bat
 
 REM 6. Zweryfikuj build:
-skrypty\07_verify_build.bat
+scripts\07_verify_build.bat
 ```
 
 ---
@@ -88,7 +88,7 @@ skrypty\07_verify_build.bat
 ├── packaging/
 │   └── pyi_rth_veritas.py      ← Runtime hook PyInstaller
 ├── locales/                    ← 7 języków (pl, en, de, es, fr, nl, sv)
-└── skrypty/                    ← Ten katalog
+└── scripts/                    ← Ten katalog
     ├── README.md
     ├── 01_build_windows11.bat
     ├── 02_build_windows11.ps1

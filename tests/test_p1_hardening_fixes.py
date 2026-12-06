@@ -678,8 +678,8 @@ def test_p1_7_unified_version_21_6_0():
     lib_rs_txt = (ROOT / "crates" / "veritas_core" / "src" / "lib.rs").read_text(encoding="utf-8")
     assert 'm.add("__version__", "21.6.0-rust")?' in lib_rs_txt
 
-    ps1_txt = (ROOT / "skrypty" / "02_build_windows11.ps1").read_text(encoding="utf-8")
+    ps1_txt = (ROOT / "scripts" / "02_build_windows11.ps1").read_text(encoding="utf-8")
     assert '$BuildVer = "21.6.0"' in ps1_txt
 
-    iss_txt = (ROOT / "skrypty" / "06_installer.iss").read_text(encoding="utf-8")
+    iss_txt = (ROOT / "scripts" / "06_installer.iss").read_text(encoding="utf-8")
     assert '#define MyAppVersion "21.6.0"' in iss_txt

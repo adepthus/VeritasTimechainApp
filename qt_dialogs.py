@@ -7305,14 +7305,13 @@ class PyQtVeritasSealDialog(QDialog):
             import datetime
             now = datetime.datetime.now()
             with open(txt_path, 'w', encoding='utf-8') as f:
-                f.write(f"# UNFUNDED PSBT TEMPLATE — requires coin selection before broadcast.\n")
-                f.write(f"# Import {os.path.basename(psbt_bin_path)} into Sparrow or Electrum.\n")
-                f.write(f"#\n")
-                f.write(f"# IMPORTANT SAFETY WARNING:\n")
-                f.write(f"# This transaction contains 1 input (UTXO) and 1 output (OP_RETURN, value 0).\n")
-                f.write(f"# Since there is no change output, wallets like Sparrow/Electrum may default to\n")
-                f.write(f"# allocating the ENTIRE input UTXO amount as a fee to miners (Excessive Fee risk).\n")
-                f.write(f"# Always verify the change output and fee rate manually before signing!\n")
+                if result.get("funded"):
+                    f.write(f"# FUNDED PSBT — funded via Bitcoin node JSON-RPC.\n")
+                elif result.get("unfunded_template"):
+                    f.write(f"# UNFUNDED BIP-370 PSBT v2 TEMPLATE (0 inputs, 1 OP_RETURN output) — requires coin selection before signing.\n")
+                else:
+                    f.write(f"# OFFLINE BIP-174 PSBT v0 (1 UTXO input, 1 OP_RETURN output) — unsigned.\n")
+                f.write(f"# Import {os.path.basename(psbt_bin_path)} into a compatible wallet and verify fee/change before signing.\n")
                 f.write(f"#\n")
                 f.write(f"seal_id:              {self.seal_id}\n")
                 f.write(f"payload:              {payload}\n")
@@ -7774,12 +7773,19 @@ class PyQtStandaloneOpreturnDialog(QDialog):
         c_layout.addWidget(btn_generate)
         
     def generate_standalone(self):
-        limit = self.spin_limit.value()
+        limit = min(80, int(self.spin_limit.value()))
         self.config.set("opreturn_max_bytes", limit)
         msg = self.edit_msg.text()
-        
-        payload_bytes = msg.encode('utf-8')[:limit]
-        payload_decoded = payload_bytes.decode('utf-8', errors='ignore')
+        payload_bytes = msg.encode('utf-8')
+        if len(payload_bytes) > limit:
+            QMessageBox.warning(
+                self,
+                "OP_RETURN limit",
+                f"Payload exceeds the {limit}-byte OP_RETURN limit ({len(payload_bytes)} bytes). "
+                "Shorten the message instead of silently truncating.",
+            )
+            return
+        payload_decoded = msg
         
         try:
             import timestamp_engine as tse

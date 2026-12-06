@@ -303,7 +303,7 @@ if exist "dist\VeritasTimechain\VeritasTimechain.exe" (
 )
 
 echo [*] Kontrola ABI _internal ^(mieszanka cp3xx albo obcy interpreter^)...
-python skrypty\check_frozen_abi.py "dist\VeritasTimechain\_internal"
+python scripts\check_frozen_abi.py "dist\VeritasTimechain\_internal"
 if !ERRORLEVEL! NEQ 0 (
     echo [BLAD] Kontrola ABI _internal nie powiodla sie.
     pause
@@ -368,7 +368,7 @@ if defined ISCC_PATH (
     set "ISS_FILE="
     if exist "installer.iss" set "ISS_FILE=installer.iss"
     if not defined ISS_FILE if exist "06_installer.iss" set "ISS_FILE=06_installer.iss"
-    if not defined ISS_FILE if exist "skrypty\06_installer.iss" set "ISS_FILE=skrypty\06_installer.iss"
+    if not defined ISS_FILE if exist "scripts\06_installer.iss" set "ISS_FILE=scripts\06_installer.iss"
     if defined ISS_FILE (
         echo [*] Kompilacja !ISS_FILE!...
         "!ISCC_PATH!" "!ISS_FILE!"

@@ -313,6 +313,7 @@ def inspect_psbt_transaction(
         "op_return_payloads": [],
         "change_address": None,
         "op_return_payload": None,
+        "has_coinbase_input": False,
         "warnings": []
     }
 
@@ -331,6 +332,15 @@ def inspect_psbt_transaction(
             tx = embit_psbt.PSBT.parse(raw_bytes)
 
             analysis["inputs_count"] = len(tx.inputs)
+            has_coinbase_input = False
+            for i, vin in enumerate(getattr(tx.tx, "vin", None) or []):
+                if getattr(vin, "txid", None) == b"\x00" * 32 and getattr(vin, "vout", None) == 0xFFFFFFFF:
+                    has_coinbase_input = True
+                    analysis["warnings"].append(
+                        f"Input #{i}: dummy coinbase outpoint (00*32:ffffffff) rejected — not a valid spendable UTXO."
+                    )
+            analysis["has_coinbase_input"] = has_coinbase_input
+
             in_sum = 0
             valued_inputs = 0
             for i, inp in enumerate(tx.inputs):
@@ -427,7 +437,9 @@ def inspect_psbt_transaction(
 
             analysis["outputs_total_sat"] = out_sum
 
-            if not all_inputs_valued:
+            if has_coinbase_input:
+                analysis["parse_ok"] = False
+            elif not all_inputs_valued:
                 analysis["warnings"].append(
                     "Brak wartości UTXO na wszystkich wejściach — odmowa podpisu do czasu kompletnego PSBT."
                 )

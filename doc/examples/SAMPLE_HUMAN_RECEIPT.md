@@ -52,7 +52,7 @@ python veritas_ai_verify.py "doc\examples\sample_ai_bundle.json" --content ".\do
 Integrity Gate (audit trail CI wrapper — not compliance):
 
 ```bat
-python skrypty\veritas_integrity_gate.py --bundle "doc\examples\sample_ai_bundle.json" --content ".\doc\examples\sample_receipt_content.txt"
+python scripts\veritas_integrity_gate.py --bundle "doc\examples\sample_ai_bundle.json" --content ".\doc\examples\sample_receipt_content.txt"
 ```
 
 Expected integrity outcome: `OK` / exit `0` when the content bytes still match `content_sha256` and the bundle structure is intact.

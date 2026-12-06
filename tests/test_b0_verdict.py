@@ -218,7 +218,7 @@ def test_cold_path_bundle_verify_manifest_gate(tmp_path):
     assert verify.returncode == 0, verify.stdout + verify.stderr
     assert "OK" in verify.stdout
     gate = subprocess.run(
-        [sys.executable, os.path.join(root, "skrypty", "veritas_integrity_gate.py"),
+        [sys.executable, os.path.join(root, "scripts", "veritas_integrity_gate.py"),
          "--bundle", str(bundle_path), "--content", str(content)],
         cwd=root, env=env, capture_output=True, text=True,
     )

@@ -521,69 +521,105 @@ def generate_opreturn_psbt(payload: str, fee_rate: int = 15, max_bytes: int = 80
                 except Exception as e:
                     logging.error(f"Błąd automatycznego finansowania PSBT przez Core: {e}. Fallback na offline PSBT.")
 
-        # 2. Offline / Fallback generator transakcji (Zero-Trust)
-        # Wersja transakcji (4 bajty LE)
-        version = b'\x02\x00\x00\x00'
-        # Liczba wejść (1)
-        input_count = b'\x01'
-        
-        # Wykorzystaj skonfigurowane offline UTXO lub domyślną atrapę
+        # 2. Offline / Unfunded PSBT Generator (Zero-Trust, BIP-174 / BIP-370)
+        def _compact_size(n: int) -> bytes:
+            if n < 253:
+                return bytes([n])
+            if n <= 0xFFFF:
+                return b"\xfd" + struct.pack("<H", n)
+            if n <= 0xFFFFFFFF:
+                return b"\xfe" + struct.pack("<I", n)
+            return b"\xff" + struct.pack("<Q", n)
+
+        def _psbt_kv(key: bytes, val: bytes) -> bytes:
+            return _compact_size(len(key)) + key + _compact_size(len(val)) + val
+
         prev_txid_str = ""
-        prev_vout_int = 0
-        if config:
-            # config może być słownikiem lub obiektem posiadającym metodę get
-            if hasattr(config, 'get'):
+        prev_vout_raw: Any = 0
+        if config is not None:
+            if hasattr(config, "get"):
                 prev_txid_str = config.get("offline_utxo_txid", "")
-                prev_vout_int = config.get("offline_utxo_vout", 0)
+                prev_vout_raw = config.get("offline_utxo_vout", 0)
             elif isinstance(config, dict):
                 prev_txid_str = config.get("offline_utxo_txid", "")
-                prev_vout_int = config.get("offline_utxo_vout", 0)
-            
-        if prev_txid_str and len(prev_txid_str) == 64:
+                prev_vout_raw = config.get("offline_utxo_vout", 0)
+
+        prev_txid_clean = str(prev_txid_str or "").strip().lower()
+        if prev_txid_clean:
+            # Case A: Explicit offline UTXO provided -> validate strictly fail-closed and build BIP-174 PSBT v0.
+            if len(prev_txid_clean) != 64:
+                raise ValueError(
+                    f"Invalid offline_utxo_txid length: expected 64 hex chars, got {len(prev_txid_clean)}."
+                )
             try:
-                prev_txid = bytes.fromhex(prev_txid_str)[::-1] # reverse bytes for little-endian
-                prev_vout = struct.pack("<I", prev_vout_int)
-            except Exception as ex:
-                logging.error(f"Błędny format offline UTXO ({prev_txid_str}): {ex}")
-                prev_txid = b'\x00' * 32
-                prev_vout = b'\xff\xff\xff\xff'
+                prev_txid_be = bytes.fromhex(prev_txid_clean)
+            except ValueError as ex:
+                raise ValueError(f"Invalid offline_utxo_txid hex: {ex}") from ex
+            if prev_txid_be == b"\x00" * 32:
+                raise ValueError(
+                    "Invalid offline_utxo_txid: zero coinbase txid is forbidden in PSBT inputs."
+                )
+            if isinstance(prev_vout_raw, bool):
+                raise ValueError("Invalid offline_utxo_vout: boolean is not allowed.")
+            try:
+                prev_vout_int = int(prev_vout_raw if prev_vout_raw is not None else 0)
+            except (TypeError, ValueError) as ex:
+                raise ValueError(f"Invalid offline_utxo_vout: {ex}") from ex
+            if prev_vout_int < 0 or prev_vout_int >= 0xFFFFFFFF:
+                raise ValueError(
+                    "Invalid offline_utxo_vout: 0xffffffff (coinbase) or negative vout is forbidden."
+                )
+
+            version = b"\x02\x00\x00\x00"
+            prev_txid = prev_txid_be[::-1]
+            prev_vout = struct.pack("<I", prev_vout_int)
+            tx_input = prev_txid + prev_vout + b"\x00" + b"\xfd\xff\xff\xff"
+            tx_output = (b"\x00" * 8) + _compact_size(len(op_return_script_canon)) + op_return_script_canon
+            locktime = b"\x00\x00\x00\x00"
+            raw_bytes = version + b"\x01" + tx_input + b"\x01" + tx_output + locktime
+
+            estimated_vsize = len(raw_bytes)
+            fee_sat = fee_rate * estimated_vsize
+            txid = hashlib.sha256(hashlib.sha256(raw_bytes).digest()).digest()[::-1].hex()
+            psbt_bytes = b"psbt\xff" + _psbt_kv(b"\x00", raw_bytes) + b"\x00\x00\x00"
+            psbt_b64 = base64.b64encode(psbt_bytes).decode("ascii")
+
+            result.update({
+                "psbt_b64": psbt_b64,
+                "fee_sat": fee_sat,
+                "txid_expected": txid,
+                "funded": False,
+                "psbt_version": 0,
+                "inputs_count": 1,
+                "unfunded_template": False,
+            })
         else:
-            prev_txid = b'\x00' * 32
-            prev_vout = b'\xff\xff\xff\xff'
-            
-        script_sig = b''
-        script_sig_len = bytes([len(script_sig)])
-        sequence = b'\xff\xff\xff\xff'
-        tx_input = prev_txid + prev_vout + script_sig_len + script_sig + sequence
-        
-        # Liczba wyjść (1)
-        output_count = b'\x01'
-        # Wyjście OP_RETURN: wartość = 0
-        value = b'\x00' * 8
-        
-        op_return_script = op_return_script_canon
-        script_len = bytes([len(op_return_script)])
-        tx_output = value + script_len + op_return_script
-        
-        # Locktime (4 bajty)
-        locktime = b'\x00\x00\x00\x00'
-        raw_bytes = version + input_count + tx_input + output_count + tx_output + locktime
-        
-        estimated_vsize = len(raw_bytes)
-        fee_sat = fee_rate * estimated_vsize
-        txid = hashlib.sha256(hashlib.sha256(raw_bytes).digest()).digest()[::-1].hex()
-        
-        # Tworzenie formatu PSBT
-        def compact_size(n):
-            if n < 253: return bytes([n])
-            elif n <= 65535: return b'\xfd' + struct.pack("<H", n)
-            elif n <= 0xffffffff: return b'\xfe' + struct.pack("<I", n)
-            else: return b'\xff' + struct.pack("<Q", n)
-        
-        psbt_bytes = b"psbt\xff" + b"\x01\x00" + compact_size(len(raw_bytes)) + raw_bytes + b"\x00" + b"\x00" + b"\x00"
-        psbt_b64 = base64.b64encode(psbt_bytes).decode('ascii')
-        
-        result.update({"psbt_b64": psbt_b64, "fee_sat": fee_sat, "txid_expected": txid, "funded": False})
+            # Case B: No offline UTXO configured -> build BIP-370 PSBT v2 output-only template
+            # (0 inputs, 1 OP_RETURN output; zero synthetic coinbase outpoints).
+            psbt_bytes = (
+                b"psbt\xff"
+                + _psbt_kv(b"\x02", struct.pack("<I", 2))       # PSBT_GLOBAL_TX_VERSION = 2
+                + _psbt_kv(b"\x03", struct.pack("<I", 0))       # PSBT_GLOBAL_FALLBACK_LOCKTIME = 0
+                + _psbt_kv(b"\x04", b"\x00")                    # PSBT_GLOBAL_INPUT_COUNT = 0
+                + _psbt_kv(b"\x05", b"\x01")                    # PSBT_GLOBAL_OUTPUT_COUNT = 1
+                + _psbt_kv(b"\xfb", struct.pack("<I", 2))       # PSBT_GLOBAL_PSBT_VERSION = 2
+                + b"\x00"                                       # Global separator
+                + _psbt_kv(b"\x03", b"\x00" * 8)                # PSBT_OUT_AMOUNT = 0 sat
+                + _psbt_kv(b"\x04", op_return_script_canon)     # PSBT_OUT_SCRIPT = OP_RETURN
+                + b"\x00"                                       # Output 0 separator
+            )
+            psbt_b64 = base64.b64encode(psbt_bytes).decode("ascii")
+            estimated_vsize = 110 + len(op_return_script_canon)
+            fee_sat = fee_rate * estimated_vsize
+            result.update({
+                "psbt_b64": psbt_b64,
+                "fee_sat": fee_sat,
+                "txid_expected": "",
+                "funded": False,
+                "psbt_version": 2,
+                "inputs_count": 0,
+                "unfunded_template": True,
+            })
     except ValueError:
         raise
     except Exception as e:

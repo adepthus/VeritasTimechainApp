@@ -160,7 +160,7 @@ def test_presets_65_keep_index_and_gain_particle_label():
 
 
 def test_abi_gate_accepts_one_tag_and_rejects_a_mix():
-    from skrypty.check_frozen_abi import evaluate_abi
+    from scripts.check_frozen_abi import evaluate_abi
     assert evaluate_abi({"312", "313"}, "312")[0] is False
     assert evaluate_abi({"313"}, "312")[0] is False
     assert evaluate_abi({"313"}, "313")[0] is True

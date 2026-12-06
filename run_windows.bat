@@ -39,7 +39,7 @@ for %%P in ("py -3.12" "py -3.11" "py -3" "python") do (
 if !RAN! EQU 0 (
     echo [BLAD] Nie znaleziono Pythona w systemie!
     echo        Zainstaluj Python 3.12 x64 ze strony https://www.python.org/
-    echo        Lub uruchom skrypt: skrypty\01_build_windows11.bat
+    echo        Lub uruchom skrypt: scripts\01_build_windows11.bat
     pause
 )
 

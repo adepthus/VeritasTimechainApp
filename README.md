@@ -11,6 +11,7 @@ Seals bytes locally with `SHA-256` + `BLAKE2b-256`, signs with `BIP-340` Schnorr
 ![Veritas Notary Desktop v21.6.0 — Layer 3 Sovereign Notary & Optional OpenGL Visual Workbench](doc/media/hero_showcase.png)
 
 > **Layer 3 Desktop Application** (`python run.py` / portable Windows x64 binary).  
+> **Repository & Release Lineage:** Canonical development and signed binary releases live on **[GitLab (`gitlab.com/adepthus/veritas-notary-desktop`)](https://gitlab.com/adepthus/veritas-notary-desktop)**; **[GitHub (`github.com/adepthus/VeritasTimechainApp`)](https://github.com/adepthus/VeritasTimechainApp)** is a read-only mirror. The desktop application follows its continuous `v21.x` release lineage while delegating Layer 1 cryptographic verification to [`veritas-lite`](https://github.com/adepthus/veritas-lite) (`v1.x`) and keeping the wire/seal protocol constant `VERITAS_PROTOCOL_VERSION = "v10.3"`.  
 > **Need headless CI gates, Python/MCP pre-execution tool gating, or zero-GUI verification?** Use the standalone **Layer 1** core library **[`veritas-lite >= 1.1.3`](https://github.com/adepthus/veritas-lite)** ([GitLab mirror](https://gitlab.com/adepthus/veritas-lite), Apache-2.0, single dependency `embit`).  
 > License: **Apache-2.0** (code + Rust core; [LICENSE](LICENSE), [NOTICE](NOTICE)) · **CC-BY-4.0** (documentation under `doc/`).
 
@@ -124,7 +125,7 @@ Veritas mitigates these threats by pinning commitments to deterministic hashes, 
 | Narrow second-machine `CHECK-V1` auditor (`zgodne` / `niezgodne`, single JSON path) | `veritas_check.py` |
 | Native Rust OpenTimestamps & crypto core | `crates/veritas_core` |
 | Test suite (`pytest`, auto-discovered via `pyproject.toml`) | [`tests/`](tests/) |
-| Canonical Windows build & packaging scripts (root `.bat`/`.ps1` delegate here; `build_all.sh` / `setup_rust.sh` for Linux/macOS) | [`skrypty/`](skrypty/README.md) |
+| Canonical Windows build & packaging scripts (root `.bat`/`.ps1` delegate here; `build_all.sh` / `setup_rust.sh` for Linux/macOS) | [`scripts/`](scripts/README.md) |
 
 ---
 
@@ -142,6 +143,6 @@ Veritas mitigates these threats by pinning commitments to deterministic hashes, 
 | Correspondence & provenance register | [doc/CORRESPONDENCE_AND_PROVENANCE.md](doc/CORRESPONDENCE_AND_PROVENANCE.md) |
 | Exlibris | [doc/EXLIBRIS_BITCOIN.md](doc/EXLIBRIS_BITCOIN.md) |
 | Release notes & verification (`v21.6.0`) | [doc/RELEASE_v21.6.0.md](doc/RELEASE_v21.6.0.md) |
-| Build scripts & ABI checks | [skrypty/README.md](skrypty/README.md) |
+| Build scripts & ABI checks | [scripts/README.md](scripts/README.md) |
 | Polish documentation | [README_PL.md](README_PL.md) |
 | License (Apache-2.0 + NOTICE) | [LICENSE](LICENSE), [NOTICE](NOTICE) |

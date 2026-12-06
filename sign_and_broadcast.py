@@ -86,6 +86,8 @@ def sf(s: bytes) -> bytes:
 
 
 def build_unsigned_tx(payload: str, change_pubkey_hex: str, txid_hex: str, vout: int, utxo_value: int, fee: int) -> bytes:
+    if isinstance(vout, bool) or int(vout) < 0 or int(vout) >= 0xFFFFFFFF:
+        raise ValueError(f"Invalid vout ({vout!r}): coinbase (0xffffffff) or negative vout is forbidden.")
     pb = payload.encode('utf-8')
     op_return_script = build_op_return_script(pb)
 
@@ -346,6 +348,8 @@ def extract_and_validate_schnorr_sigs(psbt) -> list:
 
 def build_final_tx(sig_bytes: bytes, change_pubkey_hex: str, txid_hex: str, vout: int, utxo_value: int, fee: int, payload: str) -> bytes:
     """Serializacja transakcji Segwit v1 (Taproot) wraz z Witness."""
+    if isinstance(vout, bool) or int(vout) < 0 or int(vout) >= 0xFFFFFFFF:
+        raise ValueError(f"Invalid vout ({vout!r}): coinbase (0xffffffff) or negative vout is forbidden.")
     pb = payload.encode('utf-8')
     op_return_script = build_op_return_script(pb)
 

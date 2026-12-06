@@ -39,11 +39,11 @@ Poniżej jest opis techniczny programu (`v21.6.0`). Twarz protokołu: [README.md
 > *"Veritas est Fundamentum. Bitcoin est Tempus. Proof-of-Work nie jest kosmologicznym zegarem, lecz niepodrabialną publiczną szyną cyfrowego notariatu, eliminującą bezkosztowe rozgałęzianie historii i wiążącą roszczenia wiedzy z nieodwracalnym rejestrem faktów."*  
 > — Wojciech „Adepthus” Durmaj, *The Veritas Architecture* (Whitepaper v5)
 
-**Strona:** [veritas-protocol.network](https://veritas-protocol.network) · **GitHub:** [adepthus/VeritasTimechainApp](https://github.com/adepthus/VeritasTimechainApp)
+**Strona:** [veritas-protocol.network](https://veritas-protocol.network) · **Kanon (GitLab + podpisane wydania):** [adepthus/veritas-notary-desktop](https://gitlab.com/adepthus/veritas-notary-desktop) · **Mirror GitHub:** [adepthus/VeritasTimechainApp](https://github.com/adepthus/VeritasTimechainApp)
 
 Blok 943130 (`00000000000000000001696e6a88738ef7a1a32d2afeba11d54d2b2e3f683028`) jest nagłówkiem na mempool.space z czasem 2026-03-31 20:07:11 UTC. Wykopała go pula. Nagłówek jest horyzontem czasu: ta wysokość, ten hash, ten czas. Transakcja `OP_RETURN` jest osobnym aktem i wiąże konkretny `seal_id` z wejściem, które weszło do bloku. To drzewo nie wiąże seal `0x768dbecebe5c` z transakcją w tym bloku. Sprawdzanie aktualizacji nie woła GitHuba, dopóki nie ma Release.
 
-Wydanie pakietu jest `v21.6.0`. Stała w kodzie `VERITAS_PROTOCOL_VERSION` zostaje `v10.3`. To warstwa ASMP L3, nie numer wydania.
+Aplikacja desktopowa kontynuuje linię wydań `v21.x`, delegując kryptograficzną weryfikację Warstwy 1 do [`veritas-lite`](https://github.com/adepthus/veritas-lite) (`v1.x`) przy zachowaniu stałej protokołu `VERITAS_PROTOCOL_VERSION = "v10.3"` (ASMP L3). Opcjonalny warsztat wizualny OpenGL i wygaszacz ekranu pozostają całkowicie oddzielone od fail-closed rdzenia notariusza.
 
 **Twarz protokołu:** [README.md](README.md). Architektura: [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -348,7 +348,7 @@ VeritasTimechainApp/
 ├── requirements.txt          # Manifest zależności produkcyjnych
 ├── pyproject.toml            # Specyfikacja pakietu PEP 517/518 i mostka Maturin Rust
 ├── crates/veritas_core/      # Wysokowydajny moduł natywny Rust PyO3 (CSPRNG, DSP, Merkle)
-├── skrypty/veritas_integrity_gate.py  # Bramka CI: ślad integralności, nie certyfikat ustawy
+├── scripts/veritas_integrity_gate.py  # Bramka CI: ślad integralności, nie certyfikat ustawy
 └── test_*.py                 # Testy jednostkowe uruchamiane przez pytest
 ```
 > **Uwaga architektoniczna:** Lekkie, bezgłowe jądro `veritas-lite` (Warstwa 1) zostało wydzielone do niezależnego pakietu `veritas-lite` (`Apache-2.0`) i nie jest duplikowane wewnątrz repozytorium desktopowego.
@@ -410,4 +410,4 @@ Copyright (c) 2026 Wojciech Durmaj (adepthus).
 
 ## Integrity Gate (audit trail, not compliance)
 
-Lokalna / CI bramka: `python skrypty/veritas_integrity_gate.py --bundle … --content …` — exit 0 tylko przy zgodności paczki AI z treścią. To **audit trail integralności**, nie certyfikat zgodności regulacyjnej i nie werdykt semantyczny. Szablon: `.github/workflows/veritas-integrity.yml` (template; push GitHub nadal deferred). Szczegóły: `doc/QUICKSTART.md`.
+Lokalna / CI bramka: `python scripts/veritas_integrity_gate.py --bundle … --content …` — exit 0 tylko przy zgodności paczki AI z treścią. To **audit trail integralności**, nie certyfikat zgodności regulacyjnej i nie werdykt semantyczny. Szablon: `.github/workflows/veritas-integrity.yml` (template; push GitHub nadal deferred). Szczegóły: `doc/QUICKSTART.md`.

@@ -50,7 +50,7 @@ Cold path UI: [QUICKSTART.md](QUICKSTART.md) §3 (Notary → processing → **Ek
 ### 3) Integrity Gate
 
 ```bat
-python skrypty\veritas_integrity_gate.py --bundle <bundle.json> --content <manifest.json>
+python scripts\veritas_integrity_gate.py --bundle <bundle.json> --content <manifest.json>
 ```
 
 - Exit `0` iff verify przechodzi; inaczej nonzero (pod CI)  
@@ -78,7 +78,7 @@ python veritas_ai_verify.py <bundle.json> --content <manifest.json>
 | Artefakt | Ścieżka (względem root projektu) |
 |----------|----------------------------------|
 | Manifest CLI | `veritas_manifest.py` |
-| Integrity Gate | `skrypty\veritas_integrity_gate.py` (lub `scripts\` — jak na dysku) |
+| Integrity Gate | `scripts\veritas_integrity_gate.py` |
 | Human Receipt | `veritas_ai_receipt.py` |
 | Verify | `veritas_ai_verify.py` |
 | Przykłady | `doc\examples\` (`DATASET.md`, opcjonalnie `SAMPLE_HUMAN_RECEIPT.md`, `MANIFEST_PACK.md`) |
