@@ -30,7 +30,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile all Python source files
-        run: python -m py_compile $(find . -maxdepth 2 -name "*.py")
+        run: python -m py_compile *.py src/veritas_desktop/*.py src/veritas_desktop/*/*.py src/veritas_desktop/ui/notary_widget/*.py
 
   test-matrix:
     name: Pytest (${{ matrix.os }} / Python ${{ matrix.python-version }})

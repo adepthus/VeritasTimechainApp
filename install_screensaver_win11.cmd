@@ -21,13 +21,13 @@ set /p choice="Wybierz opcję [1-5]: "
 
 if "%choice%"=="1" (
     echo Uruchamianie wygaszacza na pełnym ekranie...
-    python screensaver.py /s
+    python src\veritas_desktop\workbench\screensaver.py /s
     goto end
 )
 
 if "%choice%"=="2" (
     echo Otwieranie panelu konfiguracyjnego Windows 11...
-    python screensaver.py /c
+    python src\veritas_desktop\workbench\screensaver.py /c
     goto end
 )
 
@@ -35,7 +35,7 @@ if "%choice%"=="3" (
     echo.
     echo Kompilacja do pliku VeritasScreensaver.scr za pomocą PyInstaller...
     pip install pyinstaller
-    pyinstaller --noconfirm --onedir --windowed --name "VeritasScreensaver" screensaver.py
+    pyinstaller --noconfirm --onedir --windowed --paths src --name "VeritasScreensaver" src\veritas_desktop\workbench\screensaver.py
     if exist "dist\VeritasScreensaver\VeritasScreensaver.exe" (
         copy "dist\VeritasScreensaver\VeritasScreensaver.exe" "dist\VeritasScreensaver\VeritasScreensaver.scr"
         echo.

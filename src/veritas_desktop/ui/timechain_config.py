@@ -58,7 +58,11 @@ def get_asset_path(filename: str) -> str:
         p = os.path.join(sys._MEIPASS, filename)
         if os.path.exists(p):
             return p
-    base_dir = os.path.dirname(os.path.abspath(__file__))
+    try:
+        from veritas_desktop._paths import repo_root as _pkg_repo_root
+        base_dir = str(_pkg_repo_root())
+    except ImportError:
+        base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     p = os.path.join(base_dir, filename)
     if os.path.exists(p):
         return p

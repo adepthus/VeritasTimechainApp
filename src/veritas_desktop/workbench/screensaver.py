@@ -12,7 +12,15 @@ import sys
 import time
 import logging
 import ctypes
+from pathlib import Path
 from typing import Optional, List, Dict, Any
+
+if not getattr(sys, "frozen", False):
+    _src_dir = str(Path(__file__).resolve().parents[2])
+    if _src_dir not in sys.path:
+        sys.path.insert(0, _src_dir)
+import veritas_desktop as _veritas_desktop  # noqa: E402
+_veritas_desktop.install_legacy_import_aliases()
 
 from PyQt5.QtCore import Qt, QTimer, QPoint, QRect, QRectF, QSize, pyqtSignal, QObject
 from PyQt5.QtWidgets import (
@@ -1093,12 +1101,11 @@ def return_to_widget():
         except Exception:
             pass
 
-    # 3. Jeśli widget nie był uruchomiony w tle, uruchom go (run.py lub timechain_app_qt.py)
+    # 3. Jeśli widget nie był uruchomiony w tle, uruchom go (run.py)
     try:
-        base_dir = os.path.dirname(os.path.abspath(__file__))
+        from veritas_desktop._paths import repo_root as _pkg_repo_root
+        base_dir = str(_pkg_repo_root())
         run_py = os.path.join(base_dir, "run.py")
-        if not os.path.exists(run_py):
-            run_py = os.path.join(base_dir, "timechain_app_qt.py")
         if os.path.exists(run_py):
             import subprocess
             subprocess.Popen([sys.executable, run_py], cwd=base_dir)

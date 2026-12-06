@@ -2,7 +2,7 @@
 REM ==============================================================================
 REM Veritas Timechain Suite — Budowanie Wygaszacza Ekranu (.SCR) (Windows 11)
 REM
-REM Buduje screensaver.py jako VeritasScreensaver.scr (renaming .exe -> .scr)
+REM Buduje src\veritas_desktop\workbench\screensaver.py jako VeritasScreensaver.scr (renaming .exe -> .scr)
 REM Wygaszacz moze byc zainstalowany systemowo.
 REM
 REM Wymagania: .venv z zainstalowanymi zaleznosci, PyInstaller
@@ -27,8 +27,8 @@ if exist ".venv\Scripts\activate.bat" (
 )
 
 REM Check screensaver.py
-if not exist "screensaver.py" (
-    echo [BLAD] Brak screensaver.py!
+if not exist "src\veritas_desktop\workbench\screensaver.py" (
+    echo [BLAD] Brak src\veritas_desktop\workbench\screensaver.py!
     pause
     exit /b 1
 )
@@ -36,11 +36,12 @@ if not exist "screensaver.py" (
 REM Build screensaver
 echo [*] Budowanie wygaszacza ekranu...
 pyinstaller --noconfirm --onefile --windowed ^
+    --paths src ^
     --name VeritasScreensaver ^
     --icon celtic_knot.ico ^
     --add-data "celtic_knot.png;." ^
     --add-data "locales;locales" ^
-    --add-data "shader_presets.py;." ^
+    --add-data "src\veritas_desktop\workbench\shader_presets.py;veritas_desktop\workbench" ^
     --hidden-import PyQt5.QtCore ^
     --hidden-import PyQt5.QtGui ^
     --hidden-import PyQt5.QtWidgets ^
@@ -48,22 +49,23 @@ pyinstaller --noconfirm --onefile --windowed ^
     --hidden-import OpenGL ^
     --hidden-import OpenGL.GL ^
     --hidden-import OpenGL.GL.shaders ^
-    --hidden-import shader_presets ^
-    --hidden-import shader_visualizer ^
-    --hidden-import shader_cache ^
-    --hidden-import sound_engine ^
-    --hidden-import audio_reactive ^
-    --hidden-import timechain_config ^
-    --hidden-import identity_engine ^
-    --hidden-import qt_compat ^
-    --hidden-import gpu_engine ^
-    --hidden-import glass_terminal ^
+    --hidden-import veritas_desktop ^
+    --hidden-import veritas_desktop.workbench.shader_presets ^
+    --hidden-import veritas_desktop.workbench.shader_visualizer ^
+    --hidden-import veritas_desktop.workbench.shader_cache ^
+    --hidden-import veritas_desktop.workbench.sound_engine ^
+    --hidden-import veritas_desktop.workbench.audio_reactive ^
+    --hidden-import veritas_desktop.ui.timechain_config ^
+    --hidden-import veritas_desktop.signing.identity_engine ^
+    --hidden-import veritas_desktop.ui.qt_compat ^
+    --hidden-import veritas_desktop.workbench.gpu_engine ^
+    --hidden-import veritas_desktop.ui.glass_terminal ^
     --hidden-import numpy ^
     --exclude-module tkinter ^
     --exclude-module matplotlib ^
     --exclude-module scipy ^
     --exclude-module pandas ^
-    screensaver.py
+    src\veritas_desktop\workbench\screensaver.py
 
 if !ERRORLEVEL! NEQ 0 (
     echo [BLAD] Budowanie wygaszacza nie powiodlo sie!

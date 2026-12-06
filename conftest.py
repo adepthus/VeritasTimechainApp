@@ -17,7 +17,15 @@ import socket
 # lives under the real APPDATA; CHECK-V1 subprocesses restore it.
 _HOST_APPDATA = os.environ.get("APPDATA", "")
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(os.path.abspath(__file__))
+_SRC = os.path.join(_ROOT, "src")
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+import veritas_desktop  # noqa: E402
+veritas_desktop.install_legacy_import_aliases()
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_SCALE_FACTOR", "1")

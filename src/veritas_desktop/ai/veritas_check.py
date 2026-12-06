@@ -14,7 +14,15 @@ from __future__ import annotations
 import json
 import os
 import sys
+from pathlib import Path
 from typing import Any, Dict, Optional
+
+if not getattr(sys, "frozen", False):
+    _src_dir = str(Path(__file__).resolve().parents[2])
+    if _src_dir not in sys.path:
+        sys.path.insert(0, _src_dir)
+import veritas_desktop as _veritas_desktop  # noqa: E402
+_veritas_desktop.install_legacy_import_aliases()
 
 from _veritas_lite_bridge import ensure_veritas_lite
 

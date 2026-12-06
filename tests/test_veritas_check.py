@@ -20,8 +20,10 @@ def _run(args):
     host_appdata = os.environ.get("VERITAS_HOST_APPDATA") or _HOST_APPDATA
     if host_appdata:
         env["APPDATA"] = host_appdata
+    src_dir = str(ROOT / "src")
+    env["PYTHONPATH"] = src_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     return subprocess.run(
-        [sys.executable, "-m", "veritas_check", *args],
+        [sys.executable, "-m", "veritas_desktop.ai.veritas_check", *args],
         cwd=str(ROOT),
         env=env,
         capture_output=True,

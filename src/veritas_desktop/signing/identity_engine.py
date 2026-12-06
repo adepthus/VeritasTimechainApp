@@ -41,8 +41,9 @@ try:
     _RUST_CORE_AVAILABLE = True
 except ImportError:
     try:
-        import os, sys
-        _rust_target = os.path.join(os.path.dirname(__file__), "crates", "veritas_core", "target", "release")
+        import sys
+        from veritas_desktop._paths import rust_core_dir
+        _rust_target = str(rust_core_dir())
         if os.path.exists(_rust_target) and _rust_target not in sys.path:
             sys.path.insert(0, _rust_target)
         import veritas_core as _vc

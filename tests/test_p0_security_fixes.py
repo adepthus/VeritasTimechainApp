@@ -1110,7 +1110,19 @@ def test_p0_11_packaging_manifest_spec_and_scripts():
     # timechain.spec: NOTICE in datas + veritas_lite + required hiddenimports + single veritas_core binary logic
     spec_text = (ROOT / "timechain.spec").read_text(encoding="utf-8")
     assert '"NOTICE"' in spec_text and '"LICENSE"' in spec_text
-    for mod in ("veritas_lite", "veritas_lite.extensions", "veritas_ai_receipt", "veritas_check", "veritas_iteration_loop", "pikepdf", "reportlab", "opentimestamps", "keyring", "hwilib", "mss"):
+    for mod in (
+        "veritas_lite",
+        "veritas_lite.extensions",
+        "veritas_desktop.ai.veritas_ai_receipt",
+        "veritas_desktop.ai.veritas_check",
+        "veritas_desktop.ai.veritas_iteration_loop",
+        "pikepdf",
+        "reportlab",
+        "opentimestamps",
+        "keyring",
+        "hwilib",
+        "mss",
+    ):
         assert f'"{mod}"' in spec_text, f"P0.11: {mod} missing from timechain.spec hiddenimports"
     assert "_selected_core" in spec_text
 

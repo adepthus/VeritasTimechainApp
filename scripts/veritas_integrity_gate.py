@@ -12,8 +12,13 @@ import sys
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent.parent
-if str(_ROOT) not in sys.path:
-    sys.path.insert(0, str(_ROOT))
+_SRC = _ROOT / "src"
+for _p in (str(_SRC), str(_ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import veritas_desktop  # noqa: E402
+veritas_desktop.install_legacy_import_aliases()
 
 from _veritas_lite_bridge import ensure_veritas_lite  # noqa: E402
 

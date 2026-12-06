@@ -30,8 +30,13 @@ def _prepare_environment() -> None:
     else:
         here = os.path.dirname(os.path.abspath(__file__))
         os.chdir(here)
-        if here not in sys.path:
-            sys.path.insert(0, here)
+        src_dir = os.path.join(here, "src")
+        for path_entry in (here, src_dir):
+            if os.path.isdir(path_entry) and path_entry not in sys.path:
+                sys.path.insert(0, path_entry)
+
+    import veritas_desktop
+    veritas_desktop.install_legacy_import_aliases()
 
     if sys.platform == "win32":
         try:
@@ -44,7 +49,7 @@ def _prepare_environment() -> None:
 
 
 def _run_selftest() -> int:
-    from dependency_probe import run_selftest
+    from veritas_desktop.ui.dependency_probe import run_selftest
     ok, report = run_selftest()
     sys.stdout.write(report)
     return 0 if ok else 1
@@ -56,13 +61,13 @@ def main() -> None:
         raise SystemExit(_run_selftest())
     if "--notary-widget" in sys.argv:
         _prepare_environment()
-        from notary_widget import run_notary_widget
+        from veritas_desktop.ui.notary_widget import run_notary_widget
         compact = "--compact" in sys.argv
         extra = [a for a in sys.argv[1:] if not a.startswith("-")]
         raise SystemExit(run_notary_widget(initial_path=extra[0] if extra else None, compact=compact))
     _prepare_environment()
     try:
-        from timechain_app_qt import main as qt_main
+        from veritas_desktop.ui.timechain_app_qt import main as qt_main
         qt_main()
     except Exception as err:
         import logging

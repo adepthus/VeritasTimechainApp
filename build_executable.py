@@ -34,7 +34,7 @@ def verify_build_environment():
         "celtic_knot.ico",
         "locales/pl.json",
         "locales/en.json",
-        "shader_presets.py"
+        os.path.join("src", "veritas_desktop", "workbench", "shader_presets.py"),
     ]
     missing = []
     for a in required_assets:
@@ -64,7 +64,7 @@ def run_pyinstaller_build(target_type="widget"):
     dist_dir = os.path.join(SCRIPT_DIR, "dist")
     build_dir = os.path.join(SCRIPT_DIR, "build")
     
-    entry_point = "run.py" if target_type == "widget" else "screensaver.py"
+    entry_point = "run.py" if target_type == "widget" else os.path.join("src", "veritas_desktop", "workbench", "screensaver.py")
     app_name = "VeritasTimechain" if target_type == "widget" else "VeritasScreensaver"
 
     if platform.system() == "Windows" and target_type == "widget":
@@ -83,6 +83,7 @@ def run_pyinstaller_build(target_type="widget"):
         "--noconfirm",
         "--onedir" if platform.system() == "Linux" else "--onefile",
         "--windowed",
+        "--paths", os.path.join(SCRIPT_DIR, "src"),
         "--name", app_name,
         "--icon", os.path.join(SCRIPT_DIR, "celtic_knot.ico"),
         "--add-data", f"{os.path.join(SCRIPT_DIR, 'celtic_knot.png')}{os.pathsep}.",
@@ -91,8 +92,9 @@ def run_pyinstaller_build(target_type="widget"):
         "--hidden-import", "PyQt5.QtGui",
         "--hidden-import", "PyQt5.QtWidgets",
         "--hidden-import", "embit",
-        "--hidden-import", "signature_utils",
-        "--hidden-import", "streaming_seal_engine",
+        "--hidden-import", "veritas_desktop",
+        "--hidden-import", "veritas_desktop.signing.signature_utils",
+        "--hidden-import", "veritas_desktop.notary.streaming_seal_engine",
         os.path.join(SCRIPT_DIR, entry_point)
     ]
 

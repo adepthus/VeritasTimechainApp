@@ -95,7 +95,15 @@ except ImportError as e:
 
 try:
     # Import silnika Veritas L3
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from pathlib import Path as _Path
+    _src_root = str(_Path(__file__).resolve().parents[2])
+    if _src_root not in sys.path:
+        sys.path.insert(0, _src_root)
+    import veritas_desktop as _vd
+    _vd.install_legacy_import_aliases()
+    _repo = str(_vd.repo_root())
+    if _repo not in sys.path:
+        sys.path.insert(0, _repo)
     from veritas_engine import (
         EpistemicEmergenceVector,
         Path,

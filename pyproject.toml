@@ -82,10 +82,17 @@ Repository = "https://github.com/adepthus/VeritasTimechainApp"
 Issues = "https://github.com/adepthus/VeritasTimechainApp/issues"
 
 [project.scripts]
-timechain-widget = "timechain_app_qt:main"
-veritas-signer = "sign_and_broadcast:main"
-veritas-notary = "notary_widget:run_notary_widget"
+timechain-widget = "veritas_desktop.ui.timechain_app_qt:main"
+veritas-signer = "veritas_desktop.signing.sign_and_broadcast:main"
+veritas-notary = "veritas_desktop.ui.notary_widget:run_notary_widget"
+veritas-check = "veritas_desktop.ai.veritas_check:main"
+veritas-ai-verify = "veritas_desktop.ai.veritas_ai_verify:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["veritas_desktop*"]
 
 [tool.pytest.ini_options]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
 

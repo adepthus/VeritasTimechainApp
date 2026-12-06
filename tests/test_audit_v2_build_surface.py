@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def test_run_py_exists_and_entry():
     src = open(os.path.join(HERE, "run.py"), encoding="utf-8").read()
-    assert "from timechain_app_qt import main" in src
+    assert "from veritas_desktop.ui.timechain_app_qt import main" in src
     assert "freeze_support" in src
     assert "SetCurrentProcessExplicitAppUserModelID" in src
 

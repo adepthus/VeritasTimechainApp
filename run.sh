@@ -15,5 +15,5 @@ if [ ! -f "$SCRIPT_DIR/veritas_core.so" ] && [ ! -f "$SCRIPT_DIR/crates/veritas_
 fi
 
 # Uruchomienie aplikacji
-export PYTHONPATH="$SCRIPT_DIR:$SCRIPT_DIR/crates/veritas_core/target/release:$PYTHONPATH"
+export PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR:$SCRIPT_DIR/crates/veritas_core/target/release:$PYTHONPATH"
 python3 "$SCRIPT_DIR/run.py" "$@"

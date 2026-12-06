@@ -14,7 +14,7 @@ bash "$SCRIPT_DIR/setup_rust.sh"
 
 # 2. Sprawdzenie poprawności składni Python (Bytecode compilation)
 echo "[2/4] Weryfikacja składni modułów Pythona (py_compile)..."
-python3 -m py_compile "$SCRIPT_DIR"/*.py
+python3 -m compileall -q -l "$SCRIPT_DIR" && python3 -m compileall -q "$SCRIPT_DIR/src"
 echo "[✓] Wszystkie moduły Pythona skompilowane bezbłędnie."
 
 # 3. Uruchomienie testów wydajnościowych

@@ -27,9 +27,13 @@ from pathlib import Path
 import pytest
 
 DESKTOP_ROOT = Path(__file__).resolve().parent.parent
-if str(DESKTOP_ROOT) not in sys.path:
-    sys.path.insert(0, str(DESKTOP_ROOT))
+DESKTOP_SRC = DESKTOP_ROOT / "src"
+for _p in (str(DESKTOP_SRC), str(DESKTOP_ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
+import veritas_desktop  # noqa: E402
+veritas_desktop.install_legacy_import_aliases()
 import _veritas_lite_bridge
 
 _veritas_lite_bridge.ensure_veritas_lite()
@@ -62,7 +66,7 @@ def _append_flight_step(path: Path, tag: str, privkey_hex: str | None = None) ->
 
 def test_architecture_and_purity_guards() -> None:
     """Verify thin GUI boundaries: no own crypto/JSON parser, no forbidden legacy jargon."""
-    pkg_dir = DESKTOP_ROOT / "notary_widget"
+    pkg_dir = DESKTOP_ROOT / "src" / "veritas_desktop" / "ui" / "notary_widget"
     py_files = sorted(pkg_dir.glob("*.py"))
     assert len(py_files) >= 5
 

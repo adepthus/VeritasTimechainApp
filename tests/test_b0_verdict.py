@@ -211,8 +211,9 @@ def test_cold_path_bundle_verify_manifest_gate(tmp_path):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     env = os.environ.copy()
     env["QT_QPA_PLATFORM"] = "offscreen"
+    verify_py = os.path.join(root, "src", "veritas_desktop", "ai", "veritas_ai_verify.py")
     verify = subprocess.run(
-        [sys.executable, os.path.join(root, "veritas_ai_verify.py"), str(bundle_path), "--content", str(content)],
+        [sys.executable, verify_py, str(bundle_path), "--content", str(content)],
         cwd=root, env=env, capture_output=True, text=True,
     )
     assert verify.returncode == 0, verify.stdout + verify.stderr
@@ -224,7 +225,7 @@ def test_cold_path_bundle_verify_manifest_gate(tmp_path):
     )
     assert gate.returncode == 0, gate.stdout + gate.stderr
     bad = subprocess.run(
-        [sys.executable, os.path.join(root, "veritas_ai_verify.py"), str(bundle_path),
+        [sys.executable, verify_py, str(bundle_path),
          "--content", os.path.join(root, "README.md")],
         cwd=root, env=env, capture_output=True, text=True,
     )

@@ -16,3 +16,8 @@ if getattr(sys, "frozen", False):
     qpa = os.environ.get("QT_QPA_PLATFORM_PLUGIN_PATH", "")
     if "cv2" in qpa.lower():
         os.environ.pop("QT_QPA_PLATFORM_PLUGIN_PATH", None)
+    try:
+        import veritas_desktop
+        veritas_desktop.install_legacy_import_aliases()
+    except Exception:
+        pass

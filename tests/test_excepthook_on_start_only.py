@@ -15,7 +15,9 @@ def test_import_does_not_install_excepthook():
     from conftest import _HOST_APPDATA
     if _HOST_APPDATA:
         env["APPDATA"] = _HOST_APPDATA
-    code = ("import sys; import timechain_app_qt as m; "
+    src_dir = os.path.join(HERE, "src")
+    env["PYTHONPATH"] = src_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    code = ("import sys; import veritas_desktop.ui.timechain_app_qt as m; "
             "print('HOOK_INSTALLED' if sys.excepthook is m.global_excepthook else 'HOOK_CLEAN')")
     r = subprocess.run([sys.executable, "-c", code], cwd=HERE, env=env, capture_output=True,
                        text=True, encoding="utf-8", errors="replace", timeout=180)

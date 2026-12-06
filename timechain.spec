@@ -18,6 +18,9 @@ except Exception:
 
 block_cipher = None
 ROOT = os.path.abspath(".")
+SRC = os.path.join(ROOT, "src")
+if SRC not in sys.path:
+    sys.path.insert(0, SRC)
 
 HIDDEN = [
     "PyQt5", "PyQt5.QtCore", "PyQt5.QtGui", "PyQt5.QtWidgets", "PyQt5.QtOpenGL",
@@ -35,27 +38,51 @@ HIDDEN = [
     "requests", "urllib3", "certifi", "idna", "charset_normalizer", "qrcode", "socks", "websocket", "cffi",
     "pikepdf", "reportlab", "opentimestamps", "keyring", "hwilib", "mss",
     "veritas_lite", "veritas_lite._json_strict", "veritas_lite.extensions", "veritas_lite.extensions.dual_rail",
-    "_veritas_lite_bridge",
-    "notary_widget", "notary_widget.controller", "notary_widget.epistemic_card",
-    "notary_widget.workers", "notary_widget.widget",
     "veritas_core",
-    "airgap_qr", "audio_reactive", "audit_trail", "bip39_engine",
-    "block_fx_engine", "capture_engine", "derivation_paths",
-    "dual_chain_wallet", "dual_chain_wallet_dialog",
-    "electrum_client", "entropy_engine", "glass_terminal",
-    "gossip_protocol", "gpu_engine",
-    "hwi_engine", "i18n_engine", "identity_engine", "mesh_runtime", "mesh_transport",
-    "multisig_engine", "nip05_engine", "node_engine", "nostr_gossip",
-    "peer_discovery", "qt_compat", "qt_customizer", "qt_dialogs",
-    "shader_cache", "shader_presets", "shader_visualizer", "screensaver",
-    "sign_and_broadcast", "signature_utils", "sound_engine", "streaming_seal_engine",
-    "timechain_app_qt", "timechain_config", "timestamp_engine",
-    "tor_engine", "ui_theme", "veritas_engine", "veritas_stream_engine",
-    "wire_format",
-    "pyblock_quote", "wallet_utxo", "bip47_taproot_payment", "dependency_probe",
-    "gel_prism", "watermark_ticker", "shader_step_budget",
-    "veritas_ai_bundle", "veritas_ai_receipt", "veritas_ai_verify",
-    "veritas_check", "veritas_iteration_loop", "veritas_manifest", "duress_lock",
+    "veritas_desktop", "veritas_desktop._compat", "veritas_desktop._paths",
+    # notary zone
+    "veritas_desktop.notary", "veritas_desktop.notary._veritas_lite_bridge",
+    "veritas_desktop.notary.audit_trail", "veritas_desktop.notary.streaming_seal_engine",
+    "veritas_desktop.notary.timestamp_engine", "veritas_desktop.notary.veritas_engine",
+    "veritas_desktop.notary.veritas_manifest", "veritas_desktop.notary.veritas_stream_engine",
+    "veritas_desktop.notary.wire_format",
+    # signing zone
+    "veritas_desktop.signing", "veritas_desktop.signing.airgap_qr",
+    "veritas_desktop.signing.bip39_engine", "veritas_desktop.signing.bip47_taproot_payment",
+    "veritas_desktop.signing.derivation_paths", "veritas_desktop.signing.dual_chain_wallet",
+    "veritas_desktop.signing.duress_lock", "veritas_desktop.signing.entropy_engine",
+    "veritas_desktop.signing.hwi_engine", "veritas_desktop.signing.identity_engine",
+    "veritas_desktop.signing.multisig_engine", "veritas_desktop.signing.sign_and_broadcast",
+    "veritas_desktop.signing.signature_utils", "veritas_desktop.signing.verify_taproot",
+    "veritas_desktop.signing.wallet_utxo",
+    # ai zone
+    "veritas_desktop.ai", "veritas_desktop.ai.veritas_ai_bundle",
+    "veritas_desktop.ai.veritas_ai_receipt", "veritas_desktop.ai.veritas_ai_verify",
+    "veritas_desktop.ai.veritas_check", "veritas_desktop.ai.veritas_iteration_loop",
+    # network zone
+    "veritas_desktop.network", "veritas_desktop.network.electrum_client",
+    "veritas_desktop.network.gossip_protocol", "veritas_desktop.network.mesh_runtime",
+    "veritas_desktop.network.mesh_transport", "veritas_desktop.network.nip05_engine",
+    "veritas_desktop.network.node_engine", "veritas_desktop.network.nostr_gossip",
+    "veritas_desktop.network.peer_discovery", "veritas_desktop.network.pyblock_quote",
+    "veritas_desktop.network.tor_engine",
+    # ui zone
+    "veritas_desktop.ui", "veritas_desktop.ui.capture_engine",
+    "veritas_desktop.ui.dependency_probe", "veritas_desktop.ui.dual_chain_wallet_dialog",
+    "veritas_desktop.ui.glass_terminal", "veritas_desktop.ui.i18n_engine",
+    "veritas_desktop.ui.notary_widget", "veritas_desktop.ui.notary_widget.controller",
+    "veritas_desktop.ui.notary_widget.epistemic_card", "veritas_desktop.ui.notary_widget.workers",
+    "veritas_desktop.ui.notary_widget.widget", "veritas_desktop.ui.qt_compat",
+    "veritas_desktop.ui.qt_customizer", "veritas_desktop.ui.qt_dialogs",
+    "veritas_desktop.ui.timechain_app_qt", "veritas_desktop.ui.timechain_config",
+    "veritas_desktop.ui.ui_theme", "veritas_desktop.ui.watermark_ticker",
+    # workbench zone
+    "veritas_desktop.workbench", "veritas_desktop.workbench.audio_reactive",
+    "veritas_desktop.workbench.block_fx_engine", "veritas_desktop.workbench.gel_cyber_presets",
+    "veritas_desktop.workbench.gel_prism", "veritas_desktop.workbench.gpu_engine",
+    "veritas_desktop.workbench.screensaver", "veritas_desktop.workbench.shader_cache",
+    "veritas_desktop.workbench.shader_presets", "veritas_desktop.workbench.shader_step_budget",
+    "veritas_desktop.workbench.shader_visualizer", "veritas_desktop.workbench.sound_engine",
 ]
 
 # Tylko małe paczki — NIE OpenGL, NIE soundcard, NIE PyQt5
@@ -66,7 +93,7 @@ HIDDEN = [
 # zamiast jawnego "nie działa", którego ta aplikacja z zasady unika.
 CRITICAL_PKGS = {"veritas_lite", "requests", "urllib3", "certifi", "idna", "charset_normalizer"}
 _collect_failures = []
-for pkg in ("veritas_lite", "veritas_lite.extensions", "embit", "cryptography", "qrcode", "requests", "urllib3", "certifi", "idna", "charset_normalizer"):
+for pkg in ("veritas_desktop", "veritas_lite", "veritas_lite.extensions", "embit", "cryptography", "qrcode", "requests", "urllib3", "certifi", "idna", "charset_normalizer"):
     try:
         HIDDEN.extend(collect_submodules(pkg))
     except Exception as e:
@@ -209,7 +236,7 @@ def _make_analysis(scripts, **kwargs):
 
 a = _make_analysis(
     ["run.py"],
-    pathex=[ROOT] + EXTRA_PATHEX,
+    pathex=[ROOT, SRC] + EXTRA_PATHEX,
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,

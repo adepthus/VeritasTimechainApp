@@ -118,11 +118,13 @@ Veritas mitigates these threats by pinning commitments to deterministic hashes, 
 | Component | Path |
 |---|---|
 | Desktop application entrypoint & `--selftest` | `run.py` |
-| Seal identifier & epistemic mass pair | `veritas_engine.py` |
-| Local causal step library (no CLI flags) | `veritas_iteration_loop.py` |
-| Canonical `veritas_ai_bundle_v1` builder (no CLI flags) | `veritas_ai_bundle.py` |
-| Fail-closed bundle verifier (`--content`, `--require-signature`, `--require-dual-rail-final`, `--require-canonical-mass`) | `veritas_ai_verify.py` |
-| Narrow second-machine `CHECK-V1` auditor (`zgodne` / `niezgodne`, single JSON path) | `veritas_check.py` |
+| Trust-bounded desktop package root | `src/veritas_desktop/` |
+| Seal identifier, epistemic mass, OTS & PSBT core | `src/veritas_desktop/notary/` (`veritas_engine.py`, `timestamp_engine.py`, `audit_trail.py`) |
+| High-trust key, HWI, Air-Gap QR & Taproot signing zone | `src/veritas_desktop/signing/` (`hwi_engine.py`, `sign_and_broadcast.py`, `dual_chain_wallet.py`) |
+| AI bundle, receipt, causal loop & `CHECK-V1` adapters | `src/veritas_desktop/ai/` (`veritas_ai_bundle.py`, `veritas_ai_verify.py`, `veritas_check.py`) |
+| Electrum, Tor, Bitcoin RPC, Nostr & Mesh network zone | `src/veritas_desktop/network/` (`node_engine.py`, `electrum_client.py`, `tor_engine.py`) |
+| Qt desktop UI, Notary Desk widget & configuration | `src/veritas_desktop/ui/` (`timechain_app_qt.py`, `qt_dialogs.py`, `notary_widget/`) |
+| Optional OpenGL shader workbench & screensaver | `src/veritas_desktop/workbench/` (`shader_presets.py`, `shader_visualizer.py`, `screensaver.py`) |
 | Native Rust OpenTimestamps & crypto core | `crates/veritas_core` |
 | Test suite (`pytest`, auto-discovered via `pyproject.toml`) | [`tests/`](tests/) |
 | Canonical Windows build & packaging scripts (root `.bat`/`.ps1` delegate here; `build_all.sh` / `setup_rust.sh` for Linux/macOS) | [`scripts/`](scripts/README.md) |

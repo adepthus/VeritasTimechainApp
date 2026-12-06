@@ -46,12 +46,12 @@ def test_unified_apache2_license_and_notice():
     assert "Apache License" in (ROOT / "LICENSE").read_text(encoding="utf-8")
     assert 'license = { text = "Apache-2.0" }' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert 'license = "Apache-2.0"' in (ROOT / "crates" / "veritas_core" / "Cargo.toml").read_text(encoding="utf-8")
-    eng_head = (ROOT / "veritas_engine.py").read_text(encoding="utf-8")[:600]
+    eng_head = (ROOT / "src" / "veritas_desktop" / "notary" / "veritas_engine.py").read_text(encoding="utf-8")[:600]
     assert "Apache-2.0" in eng_head and "VSL v1.3" not in eng_head
 
 
 def test_honest_airgap_qr_documentation():
-    for rel in ("airgap_qr.py", "SECURITY.md", "ARCHITECTURE.md"):
+    for rel in ("src/veritas_desktop/signing/airgap_qr.py", "SECURITY.md", "ARCHITECTURE.md"):
         text = (ROOT / rel).read_text(encoding="utf-8")
         assert "Luby Transform (fountain codes), enabling" not in text
         assert "Multipart BC-UR Fountain Codes" not in text

@@ -53,7 +53,11 @@ def _get_locales_dir() -> str:
         if os.path.isdir(loc_dir):
             return loc_dir
 
-    base_dir = os.path.dirname(os.path.abspath(__file__))
+    try:
+        from veritas_desktop._paths import repo_root as _pkg_repo_root
+        base_dir = str(_pkg_repo_root())
+    except ImportError:
+        base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     loc_dir = os.path.join(base_dir, "locales")
     if os.path.isdir(loc_dir):
         return loc_dir

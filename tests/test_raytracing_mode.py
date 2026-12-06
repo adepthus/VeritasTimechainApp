@@ -107,7 +107,7 @@ def test_shader_visualizer_raytrace_uniforms_declared(qapp):
     assert err == "", f"Błąd kompilacji shadera: {err}"
 
     # Weryfikacja deklaracji w kodzie źródłowym modułu
-    with open("shader_visualizer.py", "r", encoding="utf-8") as f:
+    with open("src/veritas_desktop/workbench/shader_visualizer.py", "r", encoding="utf-8") as f:
         src = f.read()
     assert "uniform float u_raytrace_mode;" in src
     assert "uniform float u_ray_bounces;" in src

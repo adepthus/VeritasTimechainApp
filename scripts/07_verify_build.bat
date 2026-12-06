@@ -35,7 +35,7 @@ REM ============================================
 echo --- [1/7] Pliki krytyczne ---
 for %%F in (
     run.py
-    timechain_app_qt.py
+    "src\veritas_desktop\ui\timechain_app_qt.py"
     timechain.spec
     "scripts\06_installer.iss"
     requirements.txt
@@ -49,9 +49,9 @@ for %%F in (
     "packaging\pyi_rth_veritas.py"
     "crates\veritas_core\Cargo.toml"
     "crates\veritas_core\src\lib.rs"
-    dual_chain_wallet.py
-    dual_chain_wallet_dialog.py
-    glass_terminal.py
+    "src\veritas_desktop\signing\dual_chain_wallet.py"
+    "src\veritas_desktop\ui\dual_chain_wallet_dialog.py"
+    "src\veritas_desktop\ui\glass_terminal.py"
 ) do (
     if exist %%F (
         echo   [OK] %%~F
@@ -65,31 +65,75 @@ REM ============================================
 REM 2. MODULY PYTHON (spec-referenced)
 REM ============================================
 echo.
-echo --- [2/7] Moduly Python (referenced w timechain.spec) ---
+echo --- [2/7] Moduly Python (src\veritas_desktop\*) ---
 set "MOD_OK=0"
 set "MOD_MISS=0"
 for %%M in (
-    airgap_qr audio_reactive audit_trail bip39_engine
-    block_fx_engine capture_engine derivation_paths
-    dual_chain_wallet dual_chain_wallet_dialog
-    electrum_client entropy_engine glass_terminal gossip_protocol gpu_engine
-    hwi_engine i18n_engine identity_engine mesh_runtime mesh_transport
-    multisig_engine nip05_engine node_engine nostr_gossip
-    peer_discovery qt_compat qt_customizer qt_dialogs
-    shader_cache shader_presets shader_visualizer screensaver
-    sign_and_broadcast signature_utils sound_engine streaming_seal_engine
-    timechain_app_qt timechain_config timestamp_engine
-    tor_engine ui_theme veritas_engine veritas_stream_engine
-    wire_format
-    pyblock_quote wallet_utxo bip47_taproot_payment dependency_probe
-    gel_prism watermark_ticker shader_step_budget
-    veritas_ai_bundle veritas_ai_receipt veritas_ai_verify
-    veritas_check veritas_iteration_loop veritas_manifest duress_lock
+    "src\veritas_desktop\notary\_veritas_lite_bridge.py"
+    "src\veritas_desktop\notary\audit_trail.py"
+    "src\veritas_desktop\notary\streaming_seal_engine.py"
+    "src\veritas_desktop\notary\timestamp_engine.py"
+    "src\veritas_desktop\notary\veritas_engine.py"
+    "src\veritas_desktop\notary\veritas_manifest.py"
+    "src\veritas_desktop\notary\veritas_stream_engine.py"
+    "src\veritas_desktop\notary\wire_format.py"
+    "src\veritas_desktop\signing\airgap_qr.py"
+    "src\veritas_desktop\signing\bip39_engine.py"
+    "src\veritas_desktop\signing\bip47_taproot_payment.py"
+    "src\veritas_desktop\signing\derivation_paths.py"
+    "src\veritas_desktop\signing\dual_chain_wallet.py"
+    "src\veritas_desktop\signing\duress_lock.py"
+    "src\veritas_desktop\signing\entropy_engine.py"
+    "src\veritas_desktop\signing\hwi_engine.py"
+    "src\veritas_desktop\signing\identity_engine.py"
+    "src\veritas_desktop\signing\multisig_engine.py"
+    "src\veritas_desktop\signing\sign_and_broadcast.py"
+    "src\veritas_desktop\signing\signature_utils.py"
+    "src\veritas_desktop\signing\verify_taproot.py"
+    "src\veritas_desktop\signing\wallet_utxo.py"
+    "src\veritas_desktop\ai\veritas_ai_bundle.py"
+    "src\veritas_desktop\ai\veritas_ai_receipt.py"
+    "src\veritas_desktop\ai\veritas_ai_verify.py"
+    "src\veritas_desktop\ai\veritas_check.py"
+    "src\veritas_desktop\ai\veritas_iteration_loop.py"
+    "src\veritas_desktop\network\electrum_client.py"
+    "src\veritas_desktop\network\gossip_protocol.py"
+    "src\veritas_desktop\network\mesh_runtime.py"
+    "src\veritas_desktop\network\mesh_transport.py"
+    "src\veritas_desktop\network\nip05_engine.py"
+    "src\veritas_desktop\network\node_engine.py"
+    "src\veritas_desktop\network\nostr_gossip.py"
+    "src\veritas_desktop\network\peer_discovery.py"
+    "src\veritas_desktop\network\pyblock_quote.py"
+    "src\veritas_desktop\network\tor_engine.py"
+    "src\veritas_desktop\ui\capture_engine.py"
+    "src\veritas_desktop\ui\dependency_probe.py"
+    "src\veritas_desktop\ui\dual_chain_wallet_dialog.py"
+    "src\veritas_desktop\ui\glass_terminal.py"
+    "src\veritas_desktop\ui\i18n_engine.py"
+    "src\veritas_desktop\ui\qt_compat.py"
+    "src\veritas_desktop\ui\qt_customizer.py"
+    "src\veritas_desktop\ui\qt_dialogs.py"
+    "src\veritas_desktop\ui\timechain_app_qt.py"
+    "src\veritas_desktop\ui\timechain_config.py"
+    "src\veritas_desktop\ui\ui_theme.py"
+    "src\veritas_desktop\ui\watermark_ticker.py"
+    "src\veritas_desktop\workbench\audio_reactive.py"
+    "src\veritas_desktop\workbench\block_fx_engine.py"
+    "src\veritas_desktop\workbench\gel_cyber_presets.py"
+    "src\veritas_desktop\workbench\gel_prism.py"
+    "src\veritas_desktop\workbench\gpu_engine.py"
+    "src\veritas_desktop\workbench\screensaver.py"
+    "src\veritas_desktop\workbench\shader_cache.py"
+    "src\veritas_desktop\workbench\shader_presets.py"
+    "src\veritas_desktop\workbench\shader_step_budget.py"
+    "src\veritas_desktop\workbench\shader_visualizer.py"
+    "src\veritas_desktop\workbench\sound_engine.py"
 ) do (
-    if exist "%%M.py" (
+    if exist %%M (
         set /a MOD_OK+=1
     ) else (
-        echo   [BLAD] %%M.py BRAKUJE!
+        echo   [BLAD] %%~M BRAKUJE!
         set /a MOD_MISS+=1
         set /a ERRORS+=1
     )
@@ -100,17 +144,18 @@ REM Integralnosc zrodel: sam "if exist" nie wykrywa uciętego pliku (np. qt_dial
 echo.
 echo --- [2b] Integralnosc zrodel (kompilacja + klasy dialogow) ---
 set "QT_QPA_PLATFORM=offscreen"
-python -c "import sys,qt_dialogs as q; req=['PyQtSettingsDialog','PyQtVeritasSealDialog','VeritasNotaryDeskDialog','VeritasIdentityWizardDialog','PyQtMeshMonitorDialog','PyQtStreamBroadcasterDialog','PyQtStreamPlayerDialog']; miss=[n for n in req if not hasattr(q,n)]; print('  [BLAD] Brak klas: '+', '.join(miss)) if miss else print('  [OK] qt_dialogs: komplet klas dialogow'); sys.exit(1 if miss else 0)"
+set "PYTHONPATH=src;."
+python -c "import sys, veritas_desktop; import veritas_desktop.ui.qt_dialogs as q; req=['PyQtSettingsDialog','PyQtVeritasSealDialog','VeritasNotaryDeskDialog','VeritasIdentityWizardDialog','PyQtMeshMonitorDialog','PyQtStreamBroadcasterDialog','PyQtStreamPlayerDialog']; miss=[n for n in req if not hasattr(q,n)]; print('  [BLAD] Brak klas: '+', '.join(miss)) if miss else print('  [OK] qt_dialogs: komplet klas dialogow'); sys.exit(1 if miss else 0)"
 if !ERRORLEVEL! NEQ 0 (
     echo   [BLAD] qt_dialogs.py niekompletny lub nie importuje sie!
     set /a ERRORS+=1
 )
-python -m compileall -q -l . >nul
+python -m compileall -q -l . >nul && python -m compileall -q src >nul
 if !ERRORLEVEL! NEQ 0 (
-    echo   [BLAD] Bledy skladni w plikach *.py katalogu glownego ^(python -m compileall -l .^)
+    echo   [BLAD] Bledy skladni w plikach *.py ^(compileall^)
     set /a ERRORS+=1
 ) else (
-    echo   [OK] Wszystkie *.py w katalogu glownym kompiluja sie
+    echo   [OK] Wszystkie *.py kompiluja sie
 )
 
 REM ============================================

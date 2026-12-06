@@ -30,10 +30,11 @@ try:
     HAS_RUST_CORE = True
 except ImportError:
     try:
-        import sys, os
-        _p = os.path.dirname(os.path.abspath(__file__))
-        if _p not in sys.path:
-            sys.path.insert(0, _p)
+        import sys
+        from veritas_desktop._paths import rust_core_dir
+        for _p in (str(rust_core_dir()),):
+            if _p not in sys.path:
+                sys.path.insert(0, _p)
         import veritas_core as _vc
         HAS_RUST_CORE = True
     except Exception:

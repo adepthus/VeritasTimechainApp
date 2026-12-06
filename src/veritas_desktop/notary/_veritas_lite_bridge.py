@@ -26,7 +26,11 @@ def ensure_veritas_lite() -> ModuleType:
     except ImportError:
         pass
 
-    repo_root = Path(__file__).resolve().parent
+    try:
+        from veritas_desktop._paths import repo_root as _pkg_repo_root
+        repo_root = _pkg_repo_root()
+    except ImportError:
+        repo_root = Path(__file__).resolve().parents[3]
     candidates = []
     env_path = os.environ.get("VERITAS_LITE_PATH")
     if env_path:
