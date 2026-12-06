@@ -5281,6 +5281,243 @@ class _PlateHudOverlay(QWidget):
                 painter.end()
 
 
+def _cube_hud_row(label: str, value: str) -> str:
+    """Jedna krótka linia HUD: stała szerokość etykiety, wartość po prawej stronie etykiety."""
+    text = " ".join(str(value or "").split())
+    if not text:
+        text = "—"
+    return f"{str(label):<4} {text}"
+
+
+def _cube_hud_height(value) -> str:
+    try:
+        height = int(value or 0)
+    except (TypeError, ValueError):
+        return "—"
+    return str(height) if height > 0 else "—"
+
+
+def _cube_hud_hash_prefix(value, length: int = 8) -> str:
+    token = str(value or "").strip()
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", token) or set(token.lower()) == {"0"}:
+        return "—"
+    return token[:length].lower()
+
+
+def _cube_hud_host(url: str) -> str:
+    host = str(url or "").strip()
+    if not host:
+        return "—"
+    host = host.replace("https://", "").replace("http://", "").split("/")[0]
+    if "@" in host:
+        host = host.rsplit("@", 1)[-1]
+    return host or "—"
+
+
+def _cube_lite_version() -> str:
+    try:
+        import veritas_lite
+        ver = str(getattr(veritas_lite, "__version__", "") or "").strip()
+        if ver:
+            return ver
+    except Exception:
+        pass
+    return "1.1.3"
+
+
+def _cube_hud_usd(value, decimals: int = 2) -> str:
+    """Kwota USD już w dolarach. Bez dzielenia przez 1000 i bez ucinania skali.
+
+    ``price_usd`` / ``price_usd_core`` to kurs BTC z mempool (dziesiątki tysięcy).
+    ``price_usd_xtb`` to last NonKYC XBT/USDT (setki dolarów, np. 608.62).
+    Iloraz katalogu (BTC_USD × sats/1e8) i placeholder w rodzaju 1.25 nie są tym polem.
+    """
+    try:
+        px = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    if not (px > 0) or px == float("inf"):
+        return "—"
+    places = 0 if int(decimals) <= 0 else int(decimals)
+    return f"${px:,.{places}f}"
+
+
+def build_cube_hud_faces(parent) -> List[List[str]]:
+    """Sześć ścian kostki: jeden panel na ścianę, bez powtórzonych linii.
+
+    Kolejność jest zgodna z geometrią kostki (0..5). Tylne ściany nie dostają
+    tej tekstury — maluje ją tylko ściana zwrócona do kamery.
+    """
+    cfg = getattr(parent, "config", None)
+    get = cfg.get if cfg is not None and hasattr(cfg, "get") else (lambda _k, _d=None: _d)
+    pdata = getattr(parent, "pyblock_data", None) or {}
+
+    def _num(value, kind="float"):
+        try:
+            return float(value or 0) if kind == "float" else int(value or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    # Te same pola co płytka HUD: BTC z price_usd, MKT z lastu NonKYC (price_usd_xtb).
+    btc_px = pdata.get("price_usd_core")
+    if not btc_px:
+        btc_px = pdata.get("price_usd")
+    sats = _num(pdata.get("sats_per_usd_core") or pdata.get("sats_per_usd"), "int")
+    btc_px_txt = _cube_hud_usd(btc_px, 0)
+    sats_txt = f"{sats:,}/$" if sats > 0 else "—"
+    mkt_txt = _cube_hud_usd(pdata.get("price_usd_xtb"), 2)
+    try:
+        from pyblock_quote import format_xtb_quote
+        cat_txt = format_xtb_quote(0, pdata.get("xtb_sats_per_coin"), bool(pdata.get("xtb_quote_ok")))
+    except Exception:
+        cat_txt = "—"
+
+    rails = [
+        "RAILS",
+        _cube_hud_row("BTC$", btc_px_txt),
+        _cube_hud_row("SATS", sats_txt),
+        _cube_hud_row("MKT", mkt_txt),
+        _cube_hud_row("CAT", cat_txt),
+    ]
+
+    priv = str(get("glyph_private_key", "") or "")
+    if not _OPTIONAL_DEPENDENCIES.get("keyring"):
+        ring = "OFF"
+    elif priv.startswith("keyring:"):
+        ring = "ACTIVE"
+    else:
+        ring = "READY"
+    if not _OPTIONAL_DEPENDENCIES.get("opentimestamps"):
+        ots = "ABSENT"
+    elif get("ots_enabled", False):
+        ots = "ON"
+    else:
+        ots = "OFF"
+    vault = [
+        "VAULT",
+        _cube_hud_row("RING", ring),
+        _cube_hud_row("SIG", "BIP-340"),
+        _cube_hud_row("SEAL", "FAIL-CLOSED"),
+        _cube_hud_row("OTS", ots),
+        _cube_hud_row("LITE", _cube_lite_version()),
+    ]
+
+    if get("cube_watermark_face_enabled", True):
+        glyph_type = str(get("glyph_type", "text") or "text")
+        if glyph_type == "crypto":
+            ident = str(getattr(parent, "current_glyph", "") or "").strip()
+        else:
+            ident = str(
+                get("glyph_seed", "")
+                or getattr(parent, "glyph_seed", "")
+                or getattr(parent, "current_glyph", "")
+                or ""
+            ).strip()
+        ident = " ".join(ident.split()) or "—"
+        if len(ident) > 18:
+            ident = ident[:17] + "…"
+        hx = _cube_hud_hash_prefix(getattr(parent, "blockhash", ""), 6)
+        hb = _cube_hud_hash_prefix(getattr(parent, "blockhash_b", ""), 6)
+        local_when = datetime.datetime.now().strftime("%d.%m.%Y %H:%M")
+        witness = [
+            "WITNESS",
+            _cube_hud_row("ID", ident),
+            _cube_hud_row("WHEN", local_when),
+            _cube_hud_row("XTB", _cube_hud_height(getattr(parent, "blockheight", 0))),
+            _cube_hud_row("BTC", _cube_hud_height(getattr(parent, "blockheight_b", 0))),
+            _cube_hud_row("HASH", f"{hx}|{hb}"),
+        ]
+    else:
+        try:
+            from timechain_config import APP_VERSION, VERITAS_PROTOCOL_VERSION
+        except Exception:
+            APP_VERSION, VERITAS_PROTOCOL_VERSION = "21.6.0", "v10.3"
+        try:
+            from pyblock_quote import format_seal_display
+            seal_txt = format_seal_display(getattr(parent, "seal_id", ""), limit=18)
+        except Exception:
+            seal_txt = "—"
+        mode = str(get("app_mode", "full") or "full").upper()
+        witness = [
+            "ENGINE",
+            _cube_hud_row("GLYPH", str(getattr(parent, "current_glyph", "") or "—")),
+            _cube_hud_row("MARK", seal_txt),
+            _cube_hud_row("PROTO", VERITAS_PROTOCOL_VERSION),
+            _cube_hud_row("MODE", mode),
+            _cube_hud_row("APP", APP_VERSION),
+        ]
+
+    bar = getattr(parent, "ecm_bar", None)
+    if bar is not None and hasattr(bar, "value"):
+        try:
+            score = f"{int(bar.value())}%"
+        except (TypeError, ValueError):
+            score = "—"
+    else:
+        score = "—"
+    try:
+        from pyblock_quote import bitcoin_halving_remaining
+        halving = bitcoin_halving_remaining(getattr(parent, "blockheight_b", 0))
+        halve_txt = f"{halving[0]:,} blk" if halving else "—"
+    except Exception:
+        halve_txt = "—"
+    offline = bool(pdata.get("is_offline", False) or getattr(parent, "is_offline", False))
+    if offline:
+        src = "OFFLINE"
+    elif pdata.get("from_cache"):
+        src = "CACHE"
+    else:
+        src = "LIVE"
+    ecm = [
+        "ECM",
+        _cube_hud_row("SCORE", score),
+        _cube_hud_row("OPRET", "ON" if get("opreturn_enabled", False) else "OFF"),
+        _cube_hud_row("HALVE", halve_txt),
+        _cube_hud_row("SRC", src),
+    ]
+
+    if hasattr(parent, "_get_swatch_time"):
+        try:
+            beat = str(parent._get_swatch_time() or "—")
+        except Exception:
+            beat = "—"
+    else:
+        beat = "—"
+    utc_txt = datetime.datetime.now(datetime.timezone.utc).strftime("%H:%M:%S")
+    clock = [
+        "TIME",
+        _cube_hud_row("BEAT", beat),
+        _cube_hud_row("UTC", utc_txt),
+        _cube_hud_row("ZONE", "CET"),
+    ]
+
+    if pdata.get("fee_estimate_ok", True) is False:
+        fees = "—"
+    else:
+        fast = pdata.get("fee_fastest")
+        slow = pdata.get("fee_hour")
+        if fast in (None, "") and slow in (None, ""):
+            fees = "—"
+        else:
+            fees = f"{fast or 0}|{slow or 0} sat"
+    txs = _num(pdata.get("mempool_tx_count"), "int")
+    vsize = _num(pdata.get("mempool_vsize_mb"))
+    if get("use_custom_node", False):
+        link = _cube_hud_host(str(get("bitcoin_core_rpc_url", "") or ""))
+    elif offline:
+        link = "OFFLINE"
+    else:
+        link = "PUBLIC"
+    core = [
+        "CORE",
+        _cube_hud_row("POOL", f"{txs:,} tx" if txs > 0 else "—"),
+        _cube_hud_row("VSIZE", f"{vsize:.1f} MB" if vsize > 0 else "—"),
+        _cube_hud_row("FEES", fees),
+        _cube_hud_row("LINK", link),
+    ]
+    return [rails, vault, witness, ecm, clock, core]
+
+
 class TimechainCanvasWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -11243,12 +11480,18 @@ class TimechainCanvasWidget(QWidget):
                     color_core = c_accent
                 
                 # 1.5 Draw Tilted 3D Flower of Life Background (Static & Customizable)
+                # Cień kostki (niżej) czyta flower_opacity także gdy kwiat jest wyłączony.
+                # Przypisanie tylko w gałęzi flower_enabled zostawia lokal bez wartości.
+                _flower_opacity_raw = parent.config.get("flower_opacity", 35)
+                try:
+                    flower_opacity = float(_flower_opacity_raw)
+                except (TypeError, ValueError):
+                    flower_opacity = 35.0
                 flower_enabled = parent.config.get("flower_enabled", True)
                 if flower_enabled:
                     painter.save()
                     
                     # Konfiguracja parametrów tła
-                    flower_opacity = parent.config.get("flower_opacity", 35)
                     flower_thickness = parent.config.get("flower_thickness", 1.2)
                     flower_tilt_deg = parent.config.get("flower_tilt", 65)
                     flower_scale_val = parent.config.get("flower_scale", 140.0)
@@ -11561,108 +11804,14 @@ class TimechainCanvasWidget(QWidget):
                 painter.drawEllipse(QPointF(cx, cy), 14.0 * cube_scale, 14.0 * cube_scale)
                 painter.restore()
                 
-                # 4. Prepare data and generate shader-like textures for the 6 faces
-                py_data = getattr(parent, "pyblock_data", {})
-                price = py_data.get("price_usd") or 0.0
-                if price < 0:
-                    price = 0.0
-                sats = py_data.get("sats_per_usd") or 0
-                if py_data.get("fee_estimate_ok", True) is False:
-                    fee_fast = "—"
-                    fee_hour = "—"
-                else:
-                    fee_fast = py_data.get("fee_fastest") or 0
-                    fee_hour = py_data.get("fee_hour") or 0
-                txs = py_data.get("mempool_tx_count") or 0
-                vsize = py_data.get("mempool_vsize_mb") or 0.0
-                
-                lines_0 = [
-                    "📡 NETWORK STATS",
-                    "-----------------",
-                    f"BTC: ${price:,.0f}",
-                    f"SATS: {sats:,}/$",
-                    f"FEE: {fee_fast} sat/vB",
-                    f"L-FEE: {fee_hour} sat/vB",
-                    f"BLK: {parent.blockheight}"
-                ]
-                rpc_url = parent.config.get("bitcoin_core_rpc_url") or "offline"
-                if len(rpc_url) > 16:
-                    rpc_url = rpc_url.replace("http://", "").split(":")[0][:14] + ".."
-                lines_1 = [
-                    "🔐 SECURITY VAULT",
-                    "-----------------",
-                    "VAULT: DECRYPTED",
-                    "BITWARDEN: CONNECT",
-                    "KEYRING: ACTIVE",
-                    "MODE: AES-GCM",
-                    f"NODE: {rpc_url}"
-                ]
-                if parent.config.get("cube_watermark_face_enabled", True):
-                    # Wdrukowanie konfigurowalnych linii watermarków (od 1 do 6)
-                    wm_items = parent.render_watermark_lines_with_meta() if hasattr(parent, "render_watermark_lines_with_meta") else [(i+1, l, "left") for i, l in enumerate(parent.render_watermark_text().split('\n'))]
-                    wm_face_lines = [
-                        "🛡️ WITNESS WATERMARK",
-                        "-----------------"
-                    ]
-                    for _, l_text, _ in wm_items:
-                        if l_text:
-                            short_t = l_text[:18] + ".." if len(l_text) > 18 else l_text
-                            wm_face_lines.append(short_t)
-                            if len(wm_face_lines) >= 7:
-                                break
-                    while len(wm_face_lines) < 7:
-                        wm_face_lines.append(f"BLOCK: {parent.blockheight}")
-                    lines_2 = wm_face_lines
-                else:
-                    lines_2 = [
-                        "🔱 VERITAS ENGINE",
-                        "-----------------",
-                        f"GLYPH: {parent.current_glyph}",
-                        f"SEAL: {parent.seal_id[:10]}..",
-                        "PROTOCOL: v1.0",
-                        "BRIDGE: RUNNING",
-                        "STATUS: SECURE"
-                    ]
-                lines_3 = [
-                    "📊 ASMP VALIDATION",
-                    "-----------------",
-                    f"ECM: {parent.ecm_bar.value()}%" if (parent and hasattr(parent, "ecm_bar") and parent.ecm_bar) else "ECM: 80%",
-                    "CONFIDENCE: HIGH",
-                    "GATING: ACTIVE",
-                    "STDEV: IN BOUNDS",
-                    "BIAS: ELIMINATED"
-                ]
-                lines_4 = [
-                    "🕒 TIMECHAIN TIME",
-                    "-----------------",
-                    f"BEATS: {parent._get_swatch_time()}",
-                    "SYNC: SATISFIED",
-                    f"UTC: {datetime.datetime.now().strftime('%H:%M:%S')}",
-                    "DRIFT: 0.00ms",
-                    "ASMP TIME: ACTIVE"
-                ]
-                lines_5 = [
-                    "🔋 CORE TELEMETRY",
-                    "-----------------",
-                    "RPC CONN: ESTABL",
-                    f"MEMPOOL: {txs:,} txs",
-                    f"VSIZE: {vsize:.1f} MB",
-                    "PEERS: 12 ACTIVE",
-                    "UPLINK: SECURE"
-                ]
-                
-                face_data = [lines_0, lines_1, lines_2, lines_3, lines_4, lines_5]
-                
-                # Rozdzielenie części obliczeniowo-teksturowej (cache/throttling) od rotacji 3D (60 FPS)
-                # Dzięki temu zużycie CPU spada z 50-60% na 3-5%.
+                # 4. Jedna ściana = jeden panel. Tekstury bez fali i skanlinii w polu liter.
+                face_data = build_cube_hud_faces(parent)
                 pulse_active = getattr(self, 'cube_pulse_active', False)
-                anim_bucket = self.anim_frame if pulse_active else (self.anim_frame // 3)
                 cache_key = (
                     face_sz,
                     color_cube.rgba(),
                     color_core.rgba(),
                     pulse_active,
-                    anim_bucket,
                     tuple(tuple(l) for l in face_data)
                 )
                 
@@ -11681,98 +11830,61 @@ class TimechainCanvasWidget(QWidget):
                         img_painter = QPainter(img)
                         img_painter.setRenderHint(QPainter.Antialiasing)
                         img_painter.setRenderHint(QPainter.TextAntialiasing)
-                        img_painter.scale(face_sz / 200.0, face_sz / 200.0)
-                        
-                        # --- Programmed Shader-Like Effects ---
-                        # 1. Glowing background grid (digital dot matrix)
-                        grid_alpha = 40 if pulse_active else 12
-                        img_painter.setPen(QPen(QColor(color_cube.red(), color_cube.green(), color_cube.blue(), grid_alpha), 1.0))
-                        for gx in range(10, 190, 15):
-                            for gy in range(10, 190, 15):
-                                img_painter.drawPoint(gx, gy)
-                        
-                        # 2. Moving digital wave oscilloscope (sine wave shader)
-                        wave_path = QPainterPath()
-                        points = []
-                        speed_mult = 3.0 if pulse_active else 1.0
-                        amp_mult = 1.8 if pulse_active else 1.0
-                        for wx in range(15, 185, 4):
-                            wave_y = 150 + math.sin(wx * 0.08 - self.anim_frame * 0.1 * speed_mult) * 8.0 * amp_mult
-                            points.append(QPointF(wx, wave_y))
-                        wave_path.moveTo(points[0])
-                        for pt in points[1:]:
-                            wave_path.lineTo(pt)
-                        img_painter.setPen(QPen(QColor(color_core.red(), color_core.green(), color_core.blue(), 65), 1.0))
-                        img_painter.drawPath(wave_path)
-                        
-                        # 3. Dynamic Scanline Shader
-                        scan_speed = 3.5 if pulse_active else 1.5
-                        scan_y = (self.anim_frame * scan_speed) % 180 + 10
-                        scan_gradient = QLinearGradient(0, scan_y - 12, 0, scan_y)
-                        scan_gradient.setColorAt(0, QColor(0, 0, 0, 0))
-                        scan_gradient.setColorAt(0.5, QColor(color_cube.red(), color_cube.green(), color_cube.blue(), 25))
-                        scan_gradient.setColorAt(1.0, QColor(0, 0, 0, 0))
-                        img_painter.fillRect(QRectF(10, scan_y - 12, 180, 12), QBrush(scan_gradient))
-                        
-                        # 4. Glass Panel Base & Tech Borders
-                        glass_color = QColor(10, 18, 32, 100) # Highly translucent glass pane
-                        img_painter.setBrush(QBrush(glass_color))
-                        img_painter.setPen(QPen(QColor(color_cube.red(), color_cube.green(), color_cube.blue(), 160), 1.5))
-                        img_painter.drawRoundedRect(QRectF(4, 4, 192, 192), 10, 10)
-                        
-                        # Highlight/Reflection on Glass: A glowing diagonal reflection gradient
-                        glass_glare = QLinearGradient(0, 0, 200, 200)
-                        glass_glare.setColorAt(0.0, QColor(255, 255, 255, 40))
-                        glass_glare.setColorAt(0.4, QColor(255, 255, 255, 0))
-                        glass_glare.setColorAt(0.8, QColor(color_cube.red(), color_cube.green(), color_cube.blue(), 0))
-                        glass_glare.setColorAt(1.0, QColor(color_cube.red(), color_cube.green(), color_cube.blue(), 30))
-                        img_painter.setBrush(QBrush(glass_glare))
-                        img_painter.setPen(Qt.NoPen)
-                        img_painter.drawRoundedRect(QRectF(4, 4, 192, 192), 10, 10)
-                        
-                        # Tech Corner Brackets
-                        img_painter.setPen(QPen(QColor(255, 255, 255, 200), 2.0))
-                        # Top-Left
-                        img_painter.drawLine(8, 8, 18, 8)
-                        img_painter.drawLine(8, 8, 8, 18)
-                        # Top-Right
-                        img_painter.drawLine(192, 8, 182, 8)
-                        img_painter.drawLine(192, 8, 192, 18)
-                        # Bottom-Left
-                        img_painter.drawLine(8, 192, 18, 192)
-                        img_painter.drawLine(8, 192, 8, 182)
-                        # Bottom-Right
-                        img_painter.drawLine(192, 192, 182, 192)
-                        img_painter.drawLine(192, 192, 192, 182)
-                        
-                        # Tech Crosshairs
-                        img_painter.setPen(QPen(QColor(color_cube.red(), color_cube.green(), color_cube.blue(), 80), 0.8))
-                        img_painter.drawLine(20, 20, 25, 20)
-                        img_painter.drawLine(20, 20, 20, 25)
-                        img_painter.drawLine(180, 20, 175, 20)
-                        img_painter.drawLine(180, 20, 180, 25)
-                        
-                        # Title block fill
-                        img_painter.fillRect(QRectF(12, 12, 176, 28), QBrush(QColor(color_cube.red(), color_cube.blue(), color_cube.blue(), 30)))
-                        img_painter.setPen(QPen(QColor(color_cube.red(), color_cube.green(), color_cube.blue(), 120), 1.0))
-                        img_painter.drawRect(QRectF(12, 12, 176, 28))
-                        
-                        # Draw Title
-                        font_title = create_font("Consolas", 9.5, bold=True)
+                        unit = face_sz / 200.0
+
+                        def _u(value):
+                            return value * unit
+
+                        img_painter.fillRect(QRectF(0, 0, face_sz, face_sz), QBrush(QColor(4, 10, 12, 236)))
+                        grid_alpha = 36 if pulse_active else 22
+                        img_painter.setPen(QPen(QColor(color_cube.red(), color_cube.green(), color_cube.blue(), grid_alpha), max(1.0, unit)))
+                        grid_step = max(8.0, _u(20))
+                        gx = _u(18)
+                        while gx < _u(184):
+                            img_painter.drawLine(QPointF(gx, _u(14)), QPointF(gx, _u(186)))
+                            gx += grid_step
+                        gy = _u(18)
+                        while gy < _u(184):
+                            img_painter.drawLine(QPointF(_u(14), gy), QPointF(_u(186), gy))
+                            gy += grid_step
+                        img_painter.fillRect(QRectF(_u(14), _u(44), _u(172), _u(138)), QBrush(QColor(3, 8, 10, 228)))
+
+                        img_painter.setBrush(Qt.NoBrush)
+                        img_painter.setPen(QPen(QColor(color_cube.red(), color_cube.green(), color_cube.blue(), 220), max(1.2, 1.35 * unit)))
+                        img_painter.drawRoundedRect(QRectF(_u(6), _u(6), _u(188), _u(188)), _u(8), _u(8))
+                        img_painter.setPen(QPen(QColor(color_cube.red(), color_cube.green(), color_cube.blue(), 255), max(1.4, 1.7 * unit)))
+                        arm = _u(14)
+                        for x0, y0, dir_x, dir_y in ((_u(10), _u(10), 1, 1), (_u(190), _u(10), -1, 1), (_u(10), _u(190), 1, -1), (_u(190), _u(190), -1, -1)):
+                            img_painter.drawLine(QPointF(x0, y0), QPointF(x0 + arm * dir_x, y0))
+                            img_painter.drawLine(QPointF(x0, y0), QPointF(x0, y0 + arm * dir_y))
+
+                        # Rozmiar w pikselach obrazu, nie w punktach ekranu — metryki i rysunek się zgadzają.
+                        title_px = max(12, int(round(16 * unit)))
+                        body_px = max(11, int(round(13 * unit)))
+                        font_title = create_font("Consolas", title_px, bold=True)
+                        font_body = create_font("Consolas", body_px, bold=True)
+                        font_title.setPixelSize(title_px)
+                        font_body.setPixelSize(body_px)
+                        title_fm = QFontMetrics(font_title)
+                        body_fm = QFontMetrics(font_body)
+                        text_x = _u(18)
+                        inner_w = max(40, int(_u(164)))
+                        title = title_fm.elidedText(str(lines[0] if lines else ""), Qt.ElideRight, inner_w)
                         img_painter.setFont(font_title)
                         img_painter.setPen(QColor(color_cube.red(), color_cube.green(), color_cube.blue(), 255))
-                        img_painter.drawText(QRectF(12, 12, 176, 28), Qt.AlignCenter, lines[0])
-                        
-                        # Draw lines
-                        font_body = create_font("Consolas", 9, bold=True)
+                        img_painter.drawText(QRectF(text_x, _u(12), inner_w, _u(24)), Qt.AlignLeft | Qt.AlignVCenter, title)
+                        img_painter.setPen(QPen(QColor(color_cube.red(), color_cube.green(), color_cube.blue(), 170), max(1.0, unit)))
+                        img_painter.drawLine(QPointF(text_x, _u(40)), QPointF(text_x + inner_w, _u(40)))
+
                         img_painter.setFont(font_body)
-                        img_painter.setPen(QColor(255, 255, 255, 230))
-                        
-                        y_pos = 54
-                        for line in lines[2:]:
-                            img_painter.drawText(QRectF(15, y_pos, 170, 20), Qt.AlignCenter, line)
-                            y_pos += 21
-                            
+                        img_painter.setPen(QColor(236, 246, 240, 250))
+                        y_pos = _u(46)
+                        row_h = _u(26)
+                        for line in list(lines[1:6]):
+                            shown = body_fm.elidedText(str(line), Qt.ElideRight, inner_w)
+                            img_painter.drawText(QRectF(text_x, y_pos, inner_w, row_h), Qt.AlignLeft | Qt.AlignVCenter, shown)
+                            y_pos += row_h
+
                         img_painter.end()
                     
                     self._face_textures_cache_key = cache_key
@@ -11792,8 +11904,20 @@ class TimechainCanvasWidget(QWidget):
                     p2_x, p2_y, _ = outer_projected[face[2]]
                     p3_x, p3_y, _ = outer_projected[face[3]]
                     
+                    # Trzy najbliższe ściany niosą panele. Dalsze zostają samym drutem,
+                    # żeby tekst nie przebijał przez szkło.
                     is_front = (index >= 3)
-                    
+                    if not is_front:
+                        painter.save()
+                        painter.setBrush(QBrush(QColor(0, 0, 0, 40)))
+                        painter.setPen(QPen(QColor(color_cube.red(), color_cube.green(), color_cube.blue(), 150), 1.15))
+                        painter.drawPolygon(QPolygonF([
+                            QPointF(p0_x, p0_y), QPointF(p1_x, p1_y),
+                            QPointF(p2_x, p2_y), QPointF(p3_x, p3_y),
+                        ]))
+                        painter.restore()
+                        continue
+
                     # Find the correct upright mapping of destination points
                     pts = [QPointF(p0_x, p0_y), QPointF(p1_x, p1_y), QPointF(p2_x, p2_y), QPointF(p3_x, p3_y)]
                     cx_q = sum(pt.x() for pt in pts) / 4.0
@@ -11903,8 +12027,7 @@ class TimechainCanvasWidget(QWidget):
                                 
                     if success:
                         painter.save()
-                        # Set opacity based on depth sorting (back faces are more transparent)
-                        opacity = 0.35 if not is_front else 0.85
+                        opacity = 0.96
                         painter.setOpacity(opacity)
                         
                         # Clip drawing to the face polygon to prevent texture/text projection artifacts from leaking outside the face boundary
@@ -11935,7 +12058,7 @@ class TimechainCanvasWidget(QWidget):
                         
                         # Draw face border when successfully textured
                         painter.save()
-                        painter.setOpacity(0.5 if not is_front else 1.0)
+                        painter.setOpacity(1.0)
                         painter.setPen(QPen(QColor(color_cube.red(), color_cube.green(), color_cube.blue(), 200), 1.5))
                         painter.setBrush(Qt.NoBrush)
                         poly = QPolygonF([QPointF(p0_x, p0_y), QPointF(p1_x, p1_y), QPointF(p2_x, p2_y), QPointF(p3_x, p3_y)])
@@ -11944,7 +12067,7 @@ class TimechainCanvasWidget(QWidget):
                     else:
                         # Fallback: Draw untextured/dashed face border
                         painter.save()
-                        painter.setOpacity(0.35 if not is_front else 0.85)
+                        painter.setOpacity(0.9)
                         painter.setPen(QPen(QColor(color_cube.red(), color_cube.green(), color_cube.blue(), 50), 1.0, Qt.DashLine))
                         painter.setBrush(Qt.NoBrush)
                         poly = QPolygonF([QPointF(p0_x, p0_y), QPointF(p1_x, p1_y), QPointF(p2_x, p2_y), QPointF(p3_x, p3_y)])
@@ -11965,29 +12088,39 @@ class TimechainCanvasWidget(QWidget):
                 # 7. Draw animated blockchain at the bottom
                 self.draw_animated_blockchain(painter, parent, w, h, c_neon, c_accent, c_highlight, cx, cy, sz_outer, outer_projected, ax, ay, az)
                 
-                # 7b. Draw Watermark Lines imprint overlay if enabled
+                # 7b. Stopka pieczęci pod rzędem węzłów, skrócone hashe, bez wchodzenia w kostki.
                 if cfg.get("chain_watermark_overlay_enabled", True) and cfg.get("hud_show_watermark", True):
                     painter.save()
-                    wm_items = parent.render_watermark_lines_with_meta() if hasattr(parent, "render_watermark_lines_with_meta") else [(i+1, l, "left") for i, l in enumerate(parent.render_watermark_text().split('\n'))]
-                    painter.setFont(create_font("Consolas", 4.8, bold=True))
-                    
+                    if hasattr(parent, "render_watermark_lines_with_meta"):
+                        raw_wm = parent.render_watermark_lines_with_meta()
+                    elif hasattr(parent, "render_watermark_text"):
+                        raw_wm = [(i + 1, line, "left") for i, line in enumerate(parent.render_watermark_text().split("\n"))]
+                    else:
+                        raw_wm = []
+                    from pyblock_quote import abbreviate_hashes_for_hud, dedupe_hud_watermark_items
+                    wm_items = dedupe_hud_watermark_items(raw_wm)
+                    painter.setFont(create_font("Consolas", 6.0, bold=True))
+                    wm_fm = QFontMetrics(painter.font())
+
                     cy_ref = cy if cy is not None else (h * 0.48)
                     cy_chain = cy_ref + (h - 35 - cy_ref) * 0.85
-                    center_x = cx if cx is not None else (w * 0.5)
-                    span_w = (w * 0.9) * 0.5
-                    x_start = center_x - span_w * 0.5
-                    
-                    wm_y = cy_chain + 24.0
+                    wm_y = cy_chain + 42.0
+                    max_w = max(40, int(w - 20))
+                    max_y = h - 8.0
                     for l_num, l_text, l_align in wm_items:
                         if not l_text:
                             continue
-                        overlay_rect = QRectF(x_start - 6, wm_y, span_w + 12, 9)
+                        if wm_y + 12.0 > max_y:
+                            break
+                        disp = abbreviate_hashes_for_hud(str(l_text))
+                        shown = wm_fm.elidedText(disp, Qt.ElideRight, max_w)
+                        overlay_rect = QRectF(10, wm_y, max_w, 12)
                         if _line_scrolls(cfg, l_num):
                             painter.setPen(QColor(0, 0, 0, 160))
-                            _paint_ticker_line(painter, overlay_rect.translated(1, 1), l_text)
-                            painter.setPen(QColor(c_neon.red(), c_neon.green(), c_neon.blue(), 190))
-                            _paint_ticker_line(painter, overlay_rect, l_text)
-                            wm_y += 9.0
+                            _paint_ticker_line(painter, overlay_rect.translated(1, 1), shown)
+                            painter.setPen(QColor(c_neon.red(), c_neon.green(), c_neon.blue(), 210))
+                            _paint_ticker_line(painter, overlay_rect, shown)
+                            wm_y += 12.0
                             continue
                         if l_align == "center":
                             a_flag = Qt.AlignHCenter | Qt.AlignVCenter
@@ -11995,12 +12128,12 @@ class TimechainCanvasWidget(QWidget):
                             a_flag = Qt.AlignRight | Qt.AlignVCenter
                         else:
                             a_flag = Qt.AlignLeft | Qt.AlignVCenter
-                        
-                        painter.setPen(QColor(0, 0, 0, 160))
-                        painter.drawText(overlay_rect.translated(1, 1), a_flag, l_text)
-                        painter.setPen(QColor(c_neon.red(), c_neon.green(), c_neon.blue(), 190))
-                        painter.drawText(overlay_rect, a_flag, l_text)
-                        wm_y += 9.0
+
+                        painter.setPen(QColor(0, 0, 0, 170))
+                        painter.drawText(overlay_rect.translated(1, 1), a_flag, shown)
+                        painter.setPen(QColor(c_neon.red(), c_neon.green(), c_neon.blue(), 220))
+                        painter.drawText(overlay_rect, a_flag, shown)
+                        wm_y += 12.0
                     painter.restore()
             
             # 8. Glossy reflections & Moving Glare sweep

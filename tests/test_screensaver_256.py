@@ -24,16 +24,16 @@ from shader_presets import PRESETS, ShaderPresetManager
 class TestScreensaverAndPresets256(unittest.TestCase):
     """Zestaw testów jednostkowych dla modułu wygaszacza ekranu i 256 presetów."""
 
-    def test_presets_total_is_64(self):
-        """Upewnia się, że baza zawiera dokładnie 64 zweryfikowanych presetów (32 klasyki + 32 nowe)."""
-        self.assertEqual(len(PRESETS), 64, f"Oczekiwano 64 presetów, otrzymano {len(PRESETS)}")
+    def test_presets_total_is_70(self):
+        """Upewnia się, że baza zawiera dokładnie 70 zweryfikowanych presetów (32 klasyki + 38 nowych)."""
+        self.assertEqual(len(PRESETS), 70, f"Oczekiwano 70 presetów, otrzymano {len(PRESETS)}")
 
-    def test_eight_categories_distribution(self):
-        """Weryfikuje, że wszystkie 8 kategorii zawiera przypisane presety (8×8=64)."""
+    def test_nine_categories_distribution(self):
+        """Weryfikuje, że wszystkie 9 kategorii zawiera przypisane presety (8×8 + 6 = 70)."""
         cats = ShaderPresetManager.get_presets_by_category()
-        self.assertEqual(len(cats), 8)
+        self.assertEqual(len(cats), 9)
         total_categorized = sum(len(p) for p in cats.values())
-        self.assertEqual(total_categorized, 64)
+        self.assertEqual(total_categorized, 70)
 
     def test_system_idle_query(self):
         """Sprawdza, czy detektor bezczynności zwraca nieujemną liczbę milisekund."""

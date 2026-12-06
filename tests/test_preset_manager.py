@@ -127,43 +127,44 @@ class TestShaderPresetManager(unittest.TestCase):
         self.assertTrue(res)
         self.assertFalse(os.path.exists(filepath))
 
-    def test_presets_count_is_64_half_new(self):
-        """Weryfikuje przebudowany Master Bank: dokładnie 64 presety (32 klasyki + 32 nowe = 50% nowe)."""
+    def test_presets_count_is_70_with_pack2(self):
+        """Weryfikuje przebudowany Master Bank: dokładnie 70 presetów (32 klasyki + 38 nowe z Ultra RT Pack II)."""
         from shader_presets import MASTER_BANK_COUNT, CLASSIC_PRESET_NAMES, NEW_PRESET_NAMES
         self.assertEqual(len(PRESETS), MASTER_BANK_COUNT)
-        self.assertEqual(len(PRESETS), 64,
-            f"Oczekiwano 64 kuratorowanych presetów, otrzymano {len(PRESETS)}")
+        self.assertEqual(len(PRESETS), 70,
+            f"Oczekiwano 70 kuratorowanych presetów, otrzymano {len(PRESETS)}")
         self.assertEqual(len(CLASSIC_PRESET_NAMES), 32)
-        self.assertEqual(len(NEW_PRESET_NAMES), 32)
+        self.assertEqual(len(NEW_PRESET_NAMES), 38)
         self.assertEqual(set(CLASSIC_PRESET_NAMES) & set(NEW_PRESET_NAMES), set())
         self.assertEqual(set(CLASSIC_PRESET_NAMES) | set(NEW_PRESET_NAMES), set(PRESETS.keys()))
 
-    def test_preset_numbering_contiguous_1_to_64(self):
-        """Weryfikuje ciągłość numeracji 1-64 (żaden numer nie brakuje, żaden się nie powtarza)."""
+    def test_preset_numbering_contiguous_1_to_70(self):
+        """Weryfikuje ciągłość numeracji 1-70 (żaden numer nie brakuje, żaden się nie powtarza)."""
         import re
         numbers = []
         for name in PRESETS.keys():
             m = re.match(r'^(\d+)\.', name)
             self.assertIsNotNone(m, f"Preset '{name}' nie ma numeru na początku nazwy")
             numbers.append(int(m.group(1)))
-        self.assertEqual(sorted(numbers), list(range(1, 65)),
-            f"Numeracja presetów nie jest ciągła 1-64. "
-            f"Brakujące: {set(range(1, 65)) - set(numbers)}, "
-            f"Nadmiarowe: {set(numbers) - set(range(1, 65))}")
+        self.assertEqual(sorted(numbers), list(range(1, 71)),
+            f"Numeracja presetów nie jest ciągła 1-70. "
+            f"Brakujące: {set(range(1, 71)) - set(numbers)}, "
+            f"Nadmiarowe: {set(numbers) - set(range(1, 71))}")
 
-    def test_all_eight_categories_present(self):
-        """Weryfikuje, że infer_category() rozpoznaje 8 kategorii I-VIII i każda ma po 8 presetów."""
+    def test_all_nine_categories_present(self):
+        """Weryfikuje, że infer_category() rozpoznaje 9 kategorii I-IX (I-VIII po 8 + IX: 6)."""
         cats = ShaderPresetManager.get_presets_by_category()
-        self.assertEqual(len(cats), 8,
-            f"Oczekiwano 8 kategorii, jest {len(cats)}: {list(cats.keys())}")
+        self.assertEqual(len(cats), 9,
+            f"Oczekiwano 9 kategorii, jest {len(cats)}: {list(cats.keys())}")
         for cat_name, presets in cats.items():
-            self.assertEqual(len(presets), 8,
-                f"Kategoria '{cat_name}' powinna mieć 8 presetów, ma {len(presets)}!")
+            expected = 6 if cat_name.startswith("IX.") else 8
+            self.assertEqual(len(presets), expected,
+                f"Kategoria '{cat_name}' powinna mieć {expected} presetów, ma {len(presets)}!")
 
     def test_every_preset_has_valid_glsl_and_schema_fields(self):
-        """Weryfikuje poprawność zawartości GLSL oraz pól metadanych Schema 2.0 dla każdego z 64 presetów."""
+        """Weryfikuje poprawność zawartości GLSL oraz pól metadanych Schema 2.0 dla każdego z 70 presetów."""
         all_presets = ShaderPresetManager.load_all_presets()
-        self.assertEqual(len(all_presets), 64)
+        self.assertEqual(len(all_presets), 70)
 
         for name, preset in all_presets.items():
             # 1. Weryfikacja metadanych

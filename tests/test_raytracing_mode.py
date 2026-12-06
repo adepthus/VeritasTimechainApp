@@ -126,6 +126,12 @@ def test_flagship_3d_presets_consume_raytracing_uniforms():
         "30. Raytraced Crystal Prism Chamber",
         "62. BTC / XTB Dual-Chain Helix 3D",
         "63. Zero-Knowledge Cryptographic Dome",
+        "65. Sovereign Black Hole Horizon ₿",
+        "66. Quantum Sapphire Tesseract 4D",
+        "67. Obsidian Chrono-Astrolabe 3D",
+        "68. Molten Gold Basalt Canyon",
+        "69. Cathedral of Light: Glass Vault",
+        "70. Liquid Chrome & Gold Lotus 3D",
     ]
     for name in flagships:
         code = PRESETS[name]
