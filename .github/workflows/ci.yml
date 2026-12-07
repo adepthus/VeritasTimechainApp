@@ -58,7 +58,7 @@ jobs:
       - name: Install core test dependencies (strict, no || true)
         run: |
           python -m pip install --upgrade pip setuptools wheel
-          pip install pytest pytest-mock PyQt5 Pillow cryptography embit requests qrcode[pil] numpy screeninfo
+          pip install pytest pytest-mock PyQt5 Pillow cryptography embit "veritas-lite>=1.2.1,<2.0.0" requests qrcode[pil] numpy screeninfo
 
       - name: Run Pytest Suite (Headless Offscreen)
         env:

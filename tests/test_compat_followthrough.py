@@ -152,15 +152,23 @@ def test_step_budget_keeps_authored_cap_until_eco():
 
 def test_presets_65_keep_index_and_gain_particle_label():
     from shader_presets import ShaderPresetManager
-    label = ShaderPresetManager.infer_category("70. Sacred")
-    assert label.startswith("V.")
-    assert "Particle/2D" in label
+    label = ShaderPresetManager.infer_category("70. Liquid Chrome & Gold Lotus 3D")
+    assert label.startswith("IX.")
+    assert "Pack II" in label
     cats = ShaderPresetManager.get_presets_by_category()
     assert any(name.startswith("70.") for name in cats[label])
 
 
 def test_abi_gate_accepts_one_tag_and_rejects_a_mix():
-    from scripts.check_frozen_abi import evaluate_abi
+    import importlib.util
+    from pathlib import Path
+
+    abi_script = Path(__file__).resolve().parent.parent / "scripts" / "check_frozen_abi.py"
+    spec = importlib.util.spec_from_file_location("veritas_desktop_check_frozen_abi", abi_script)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    evaluate_abi = mod.evaluate_abi
     assert evaluate_abi({"312", "313"}, "312")[0] is False
     assert evaluate_abi({"313"}, "312")[0] is False
     assert evaluate_abi({"313"}, "313")[0] is True

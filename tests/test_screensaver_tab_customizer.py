@@ -13,7 +13,7 @@ class FakeConfig:
             "screensaver_enabled": True,
             "screensaver_idle_minutes": 10,
             "screensaver_preset_mode": "specific",
-            "screensaver_specific_preset": "56. Calabi-Yau 6D Manifold Projection",
+            "screensaver_specific_preset": "56. Gyroid Liquid Iridescence 3D",
             "screensaver_cycle_interval_sec": 45,
             "screensaver_show_hud": False,
             "screensaver_audio_reactive": True,
@@ -77,13 +77,14 @@ def test_screensaver_tab_controls_and_sync(qapp):
     assert dlg.radio_ss_specific.isChecked() is True
     assert dlg.radio_ss_cycle.isChecked() is False
     assert dlg.combo_ss_preset.isEnabled() is True
-    assert dlg.combo_ss_preset.currentData() == "56. Calabi-Yau 6D Manifold Projection"
+    assert dlg.combo_ss_preset.currentData() == "56. Gyroid Liquid Iridescence 3D"
     assert dlg.combo_ss_interval.currentData() == 45
     assert dlg.cb_ss_hud.isChecked() is False
     assert dlg.cb_ss_audio.isChecked() is True
 
-    # 2. Sprawdzenie, czy combo presetów ma co najmniej 256 elementów
-    assert dlg.combo_ss_preset.count() >= 256
+    # 2. Sprawdzenie, czy combo presetów odzwierciedla cały bank MASTER_BANK_COUNT (70)
+    from shader_presets import MASTER_BANK_COUNT
+    assert dlg.combo_ss_preset.count() >= MASTER_BANK_COUNT
 
     # 3. Test kliknięcia przycisku uruchomienia wygaszacza (Hero Button)
     dlg.btn_launch_ss.click()

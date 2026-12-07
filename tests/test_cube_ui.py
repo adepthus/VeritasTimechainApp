@@ -429,10 +429,10 @@ def test_new_presets_compilation():
     widget.initializeGL()
     
     new_presets = [
-        "17. Oscilloscope Ring",
-        "18. Spectrum Radial Bars",
-        "19. Superscope Orbit",
-        "20. Plasma Tunnel"
+        "17. Halving Spiral",
+        "18. Bitcoin Sigil Mandala",
+        "19. Mandala of 21 Million",
+        "20. Halving Epoch Chronometer ₿",
     ]
     
     for preset_name in new_presets:
