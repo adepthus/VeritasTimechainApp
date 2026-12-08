@@ -46,6 +46,7 @@ from .controller import (
     KEY_DOMAIN_NOTE,
     KeyInfo,
     NotaryController,
+    PqcKeyInfo,
     RFC3161_DISCLAIMER,
     Rfc3161Result,
     SealResult,
@@ -198,6 +199,8 @@ class NotaryWidget(QWidget):
         self.controller = controller or NotaryController()
         self._active_key_info: Optional[KeyInfo] = None
         self._active_privkey_hex: Optional[str] = None
+        self._active_pqc_key_info: Optional[PqcKeyInfo] = None
+        self._active_pqc_privkey_hex: Optional[str] = None
         self._active_worker: Optional[TaskWorker] = None
         self._compact_mode: bool = False
         self._mono = create_font("Consolas", 9.0)
@@ -339,10 +342,13 @@ class NotaryWidget(QWidget):
         opts_row = QHBoxLayout()
         self.chk_seal_receipt = QCheckBox("Eksportuj jednostronicowy Human Receipt (.md)", page)
         self.chk_seal_receipt.setChecked(True)
+        self.chk_seal_hybrid_pqc = QCheckBox("Podpis hybrydowy v2 (BIP-340 + SLH-DSA)", page)
+        self.chk_seal_hybrid_pqc.setChecked(False)
         self.btn_run_seal = QPushButton("Zapieczętuj (Seal)", page)
         self.btn_run_seal.setObjectName("PrimaryBtn")
         self.btn_run_seal.clicked.connect(lambda: self._start_seal(overwrite=False))
         opts_row.addWidget(self.chk_seal_receipt)
+        opts_row.addWidget(self.chk_seal_hybrid_pqc)
         opts_row.addStretch(1)
         opts_row.addWidget(self.btn_run_seal)
         layout.addLayout(opts_row)
@@ -599,23 +605,28 @@ class NotaryWidget(QWidget):
         self.combo_chain_type = QComboBox(page)
         self.combo_chain_type.addItem("Flight Recorder (veritas_flight_recorder_v1)", "flight_recorder")
         self.combo_chain_type.addItem("Audit Trail (VeritasAuditTrail)", "audit_trail")
+        self.combo_chain_type.addItem("VERITAS-STREAM-V1 (veritas_stream_v1)", "veritas_stream_v1")
+        self.combo_chain_type.addItem(
+            "Equivocation Proof (O(log N) veritas_equivocation_proof_v1)",
+            "veritas_equivocation_proof_v1",
+        )
 
         self.edit_chain_path = QLineEdit(page)
-        self.edit_chain_path.setPlaceholderText("Ścieżka do pliku *.jsonl...")
-        btn_cp = QPushButton("Plik JSONL...", page)
+        self.edit_chain_path.setPlaceholderText("Ścieżka do pliku *.jsonl / *.stream.json...")
+        btn_cp = QPushButton("Plik JSONL/JSON...", page)
         btn_cp.clicked.connect(self._pick_chain_file)
 
         self.edit_chain_expected_pk = QLineEdit(page)
         self.edit_chain_expected_pk.setFont(self._mono)
         self.edit_chain_expected_pk.setPlaceholderText(
-            "expected_pubkey (64-hex x-only) — w veritas-lite>=1.1.3 wymusza ważne podpisy BIP-340 fail-closed"
+            "expected_pubkey (64-hex x-only) — w veritas-lite>=1.2.2 wymusza ważne podpisy BIP-340 fail-closed"
         )
         btn_use_active_pk = QPushButton("Użyj aktywnego klucza", page)
         btn_use_active_pk.clicked.connect(self._fill_expected_pubkey_from_active)
 
         grid.addWidget(QLabel("Typ łańcucha:", page), 0, 0)
         grid.addWidget(self.combo_chain_type, 0, 1, 1, 2)
-        grid.addWidget(QLabel("Plik JSONL:", page), 1, 0)
+        grid.addWidget(QLabel("Plik JSONL/JSON:", page), 1, 0)
         grid.addWidget(self.edit_chain_path, 1, 1)
         grid.addWidget(btn_cp, 1, 2)
         grid.addWidget(QLabel("Pin expected_pubkey:", page), 2, 0)
@@ -628,11 +639,17 @@ class NotaryWidget(QWidget):
         self.chk_chain_req_sig.setChecked(True)
         self.chk_chain_strict = QCheckBox("Strict mode (Audit Trail)", page)
         self.chk_chain_strict.setChecked(True)
+        self.chk_chain_req_eos = QCheckBox("Require EOS (Stream)", page)
+        self.chk_chain_req_eos.setChecked(True)
+        self.chk_chain_req_pqc = QCheckBox("Require PQC (v2)", page)
+        self.chk_chain_req_pqc.setChecked(False)
         self.btn_run_chain_audit = QPushButton("Audytuj łańcuch (Fail-Closed)", page)
         self.btn_run_chain_audit.setObjectName("PrimaryBtn")
         self.btn_run_chain_audit.clicked.connect(self._start_chain_audit)
         pol.addWidget(self.chk_chain_req_sig)
         pol.addWidget(self.chk_chain_strict)
+        pol.addWidget(self.chk_chain_req_eos)
+        pol.addWidget(self.chk_chain_req_pqc)
         pol.addStretch(1)
         pol.addWidget(self.btn_run_chain_audit)
         layout.addLayout(pol)
@@ -757,6 +774,54 @@ class NotaryWidget(QWidget):
         cg.addWidget(self.btn_reveal_priv, 3, 2)
         cg.addWidget(self.btn_copy_priv, 3, 3)
         layout.addWidget(grp_cur)
+
+        # Post-Quantum FIPS 205 keypair group (hybrydowy v2)
+        grp_pqc = QGroupBox("Klucz post-kwantowy FIPS 205 (SLH-DSA-SHA2-128s — hybrydowy v2)", page)
+        pg = QGridLayout(grp_pqc)
+        backend_name = self.controller.pqc_backend_name()
+        self.lbl_pqc_backend = QLabel(
+            f"Backend FIPS 205: {backend_name}" if backend_name else "Backend FIPS 205: niedostępny",
+            grp_pqc,
+        )
+        self.lbl_pqc_backend.setFont(self._mono)
+        btn_gen_pqc = QPushButton("Generuj PQC", grp_pqc)
+        btn_gen_pqc.clicked.connect(self._action_generate_pqc_key)
+        btn_load_pqc = QPushButton("Wczytaj PQC...", grp_pqc)
+        btn_load_pqc.clicked.connect(self._action_load_pqc_key)
+        btn_save_pqc = QPushButton("Zapisz PQC (0o600)...", grp_pqc)
+        btn_save_pqc.clicked.connect(self._action_save_pqc_key)
+        btn_clear_pqc = QPushButton("Wyczyść PQC", grp_pqc)
+        btn_clear_pqc.setObjectName("DangerBtn")
+        btn_clear_pqc.clicked.connect(self._clear_active_pqc_key)
+
+        pqc_actions = QHBoxLayout()
+        pqc_actions.addWidget(self.lbl_pqc_backend)
+        pqc_actions.addStretch(1)
+        for b in (btn_gen_pqc, btn_load_pqc, btn_save_pqc, btn_clear_pqc):
+            pqc_actions.addWidget(b)
+        pg.addLayout(pqc_actions, 0, 0, 1, 4)
+
+        self.edit_pqc_pub = QLineEdit(grp_pqc)
+        self.edit_pqc_pub.setReadOnly(True)
+        self.edit_pqc_pub.setFont(self._mono)
+        btn_copy_pqc_pub = QPushButton("Kopiuj pqc_pubkey", grp_pqc)
+        btn_copy_pqc_pub.clicked.connect(lambda: self._copy_text(self.edit_pqc_pub.text(), "pqc_pubkey"))
+
+        self.edit_pqc_priv = QLineEdit(grp_pqc)
+        self.edit_pqc_priv.setReadOnly(True)
+        self.edit_pqc_priv.setFont(self._mono)
+        self.edit_pqc_priv.setEchoMode(QLineEdit.Password)
+        self.btn_reveal_pqc_priv = QPushButton("Pokaż", grp_pqc)
+        self.btn_reveal_pqc_priv.setCheckable(True)
+        self.btn_reveal_pqc_priv.toggled.connect(self._toggle_pqc_privkey_visibility)
+
+        pg.addWidget(QLabel("pqc_pubkey (32 B hex):", grp_pqc), 1, 0)
+        pg.addWidget(self.edit_pqc_pub, 1, 1)
+        pg.addWidget(btn_copy_pqc_pub, 1, 2, 1, 2)
+        pg.addWidget(QLabel("pqc_privkey_hex (maskowany):", grp_pqc), 2, 0)
+        pg.addWidget(self.edit_pqc_priv, 2, 1)
+        pg.addWidget(self.btn_reveal_pqc_priv, 2, 2, 1, 2)
+        layout.addWidget(grp_pqc)
         layout.addStretch(1)
         return page
 
@@ -784,7 +849,11 @@ class NotaryWidget(QWidget):
         if p.is_file() and (name_low.endswith(".bundle.json") or name_low == "bundle.json"):
             self.edit_verify_bundle.setText(str(p))
             self._open_tab(self.TAB_VERIFY)
-        elif p.is_file() and name_low.endswith(".jsonl"):
+        elif p.is_file() and (
+            name_low.endswith(".jsonl")
+            or name_low.endswith(".stream.json")
+            or name_low.endswith(".equivocation.json")
+        ):
             self.edit_chain_path.setText(str(p))
             self._open_tab(self.TAB_CHAINS)
         else:
@@ -896,6 +965,13 @@ class NotaryWidget(QWidget):
         if not target:
             self.lbl_status.setText("Wybierz plik lub katalog do zapieczętowania.")
             return
+        use_hybrid_pqc = self.chk_seal_hybrid_pqc.isChecked()
+        if use_hybrid_pqc:
+            if not self._active_privkey_hex or not self._active_pqc_privkey_hex:
+                self.lbl_status.setText(
+                    "Podpis hybrydowy v2 wymaga aktywnego klucza BIP-340 oraz PQC SLH-DSA w zakładce Keys."
+                )
+                return
         out_dir = self.edit_seal_out_dir.text().strip() or None
         self._run_background(
             "Seal / Notarize",
@@ -905,6 +981,7 @@ class NotaryWidget(QWidget):
                 "output_dir": out_dir,
                 "ai_claim": self.edit_seal_claim.text().strip(),
                 "privkey_hex": self._active_privkey_hex,
+                "pqc_privkey_hex": self._active_pqc_privkey_hex if use_hybrid_pqc else None,
                 "export_receipt": self.chk_seal_receipt.isChecked(),
                 "overwrite": overwrite,
             },
@@ -1149,7 +1226,12 @@ class NotaryWidget(QWidget):
 
     # ── E2. Chain Auditor actions ─────────────────────────────────────────────
     def _pick_chain_file(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Wybierz plik łańcucha JSONL", "", "JSONL (*.jsonl);;Wszystkie (*.*)")
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Wybierz plik łańcucha / strumienia",
+            "",
+            "JSONL / JSON (*.jsonl *.json);;Wszystkie (*.*)",
+        )
         if path:
             self.edit_chain_path.setText(path)
 
@@ -1162,7 +1244,7 @@ class NotaryWidget(QWidget):
     def _start_chain_audit(self) -> None:
         cpath = self.edit_chain_path.text().strip()
         if not cpath:
-            self.lbl_status.setText("Wybierz plik JSONL łańcucha do audytu.")
+            self.lbl_status.setText("Wybierz plik łańcucha lub strumienia do audytu.")
             return
         chain_kind = self.combo_chain_type.currentData()
         exp_pk = self.edit_chain_expected_pk.text().strip() or None
@@ -1174,6 +1256,30 @@ class NotaryWidget(QWidget):
                     "chain_path": cpath,
                     "require_signatures": self.chk_chain_req_sig.isChecked(),
                     "expected_pubkey": exp_pk,
+                },
+                on_success=self._render_chain_result,
+            )
+        elif chain_kind == "veritas_stream_v1":
+            exp_pqc = self._active_pqc_key_info.pqc_pubkey if self._active_pqc_key_info is not None else None
+            self._run_background(
+                "Audit VERITAS-STREAM-V1",
+                self.controller.audit_stream_file,
+                kwargs={
+                    "stream_path": cpath,
+                    "require_eos": self.chk_chain_req_eos.isChecked(),
+                    "require_pqc": self.chk_chain_req_pqc.isChecked(),
+                    "expected_pubkey": exp_pk,
+                    "expected_pqc_pubkey": exp_pqc if self.chk_chain_req_pqc.isChecked() else None,
+                },
+                on_success=self._render_chain_result,
+            )
+        elif chain_kind == "veritas_equivocation_proof_v1":
+            self._run_background(
+                "Verify Equivocation Proof",
+                self.controller.verify_equivocation_proof_file,
+                kwargs={
+                    "proof_path": cpath,
+                    "require_pqc": self.chk_chain_req_pqc.isChecked(),
                 },
                 on_success=self._render_chain_result,
             )
@@ -1331,6 +1437,80 @@ class NotaryWidget(QWidget):
                     QMessageBox.warning(self, "Błąd zapisu klucza", str(inner_exc))
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "Błąd zapisu klucza", str(exc))
+
+    # ── PQC FIPS 205 Key actions ──────────────────────────────────────────────
+    def _set_active_pqc_key(self, info: PqcKeyInfo, pqc_privkey_hex: str) -> None:
+        self._active_pqc_key_info = info
+        self._active_pqc_privkey_hex = pqc_privkey_hex
+        self.edit_pqc_pub.setText(info.pqc_pubkey)
+        self.edit_pqc_priv.setText(pqc_privkey_hex)
+        self.btn_reveal_pqc_priv.setChecked(False)
+        self.edit_pqc_priv.setEchoMode(QLineEdit.Password)
+
+    def _clear_active_pqc_key(self) -> None:
+        self._active_pqc_key_info = None
+        self._active_pqc_privkey_hex = None
+        self.edit_pqc_pub.clear()
+        self.edit_pqc_priv.clear()
+        self.btn_reveal_pqc_priv.setChecked(False)
+        self.lbl_status.setText("Wyczyszczono klucz PQC SLH-DSA z sesji UI.")
+
+    def _toggle_pqc_privkey_visibility(self, checked: bool) -> None:
+        self.edit_pqc_priv.setEchoMode(QLineEdit.Normal if checked else QLineEdit.Password)
+        self.btn_reveal_pqc_priv.setText("Ukryj" if checked else "Pokaż")
+
+    def _action_generate_pqc_key(self) -> None:
+        try:
+            pub_hex, priv_hex = self.controller.generate_pqc_keypair()
+            info = PqcKeyInfo(
+                pqc_pubkey=pub_hex,
+                backend_name=self.controller.pqc_backend_name(),
+            )
+            self._set_active_pqc_key(info, priv_hex)
+            self.lbl_status.setText("Wygenerowano nowy klucz FIPS 205 SLH-DSA-SHA2-128s.")
+        except (ValueError, RuntimeError, OSError) as exc:
+            QMessageBox.warning(self, "Błąd generowania klucza PQC", str(exc))
+
+    def _action_load_pqc_key(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Wczytaj plik klucza PQC JSON", "", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            info, priv_hex = self.controller.load_pqc_key_file(path)
+            self._set_active_pqc_key(info, priv_hex)
+            self.lbl_status.setText(f"Wczytano klucz PQC {info.pqc_pubkey[:16]}... z {os.path.basename(path)}.")
+        except (OSError, ValueError, RuntimeError) as exc:
+            QMessageBox.warning(self, "Odrzucono plik klucza PQC (fail-closed)", str(exc))
+
+    def _action_save_pqc_key(self) -> None:
+        if self._active_pqc_key_info is None or not self._active_pqc_privkey_hex:
+            self.lbl_status.setText("Najpierw wygeneruj lub wczytaj klucz PQC SLH-DSA.")
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Zapisz plik klucza PQC (atomowo 0o600)", "", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            saved = self.controller.save_pqc_key_file(
+                self._active_pqc_key_info,
+                self._active_pqc_privkey_hex,
+                path,
+                overwrite=False,
+            )
+            self.lbl_status.setText(f"Zapisano klucz PQC atomowo (0o600 na POSIX): {saved}")
+        except FileExistsError as exc:
+            if self._confirm_overwrite(str(exc)):
+                try:
+                    saved = self.controller.save_pqc_key_file(
+                        self._active_pqc_key_info,
+                        self._active_pqc_privkey_hex,
+                        path,
+                        overwrite=True,
+                    )
+                    self.lbl_status.setText(f"Nadpisano klucz PQC atomowo (0o600 na POSIX): {saved}")
+                except (OSError, ValueError) as inner_exc:
+                    QMessageBox.warning(self, "Błąd zapisu klucza PQC", str(inner_exc))
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Błąd zapisu klucza PQC", str(exc))
 
 
 def run_notary_widget(initial_path: Optional[str] = None, *, compact: bool = False) -> int:

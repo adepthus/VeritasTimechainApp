@@ -1,10 +1,19 @@
 # Line-ending policy: repository (index) stores LF; Windows scripts are checked out as CRLF.
 * text=auto
-*.bat text eol=crlf
-*.cmd text eol=crlf
-*.ps1 text eol=crlf
-*.iss text eol=crlf
-*.sh  text eol=lf
-*.ico binary
-*.png binary
-*.exe binary
+*.py   text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.spec text eol=lf
+*.rs   text eol=lf
+*.txt  text eol=lf
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+*.ps1  text eol=crlf
+*.iss  text eol=crlf
+*.sh   text eol=lf
+*.ico  binary
+*.png  binary
+*.exe  binary

@@ -314,6 +314,16 @@ class KeyInfo:
 
 
 @dataclass(frozen=True)
+class PqcKeyInfo:
+    """Public metadata for a FIPS 205 SLH-DSA-SHA2-128s signing key (never holds privkey)."""
+
+    pqc_pubkey: str
+    algorithm: str = "SLH-DSA-SHA2-128s"
+    backend_name: Optional[str] = None
+    source_path: Optional[str] = None
+
+
+@dataclass(frozen=True)
 class SealResult:
     """Structured output of sealing a single file or frozen directory manifest."""
 
@@ -819,6 +829,83 @@ class NotaryController:
         )
         return info, priv_bytes.hex()
 
+    def save_pqc_key_file(
+        self,
+        pqc_key_info: PqcKeyInfo,
+        pqc_privkey_hex: str,
+        out_path: str,
+        *,
+        overwrite: bool = False,
+    ) -> str:
+        """Atomically persist a FIPS 205 `slh-dsa-sha2-128s` key file with `0o600` on POSIX."""
+        from veritas_lite.pqc_core import PQC_ALG_SLH_DSA_SHA2_128S
+
+        if pqc_key_info.algorithm != PQC_ALG_SLH_DSA_SHA2_128S:
+            raise ValueError(
+                f"Nieobsługiwany algorytm PQC={pqc_key_info.algorithm!r}; dozwolony wyłącznie {PQC_ALG_SLH_DSA_SHA2_128S!r}."
+            )
+        sk_bytes = _parse_pqc_privkey_hex(pqc_privkey_hex)
+        derived_pub = sk_bytes[32:].hex()
+        if derived_pub != pqc_key_info.pqc_pubkey.strip().lower():
+            raise ValueError("Niespójność klucza PQC: pqc_pubkey nie odpowiada pqc_privkey_hex.")
+
+        payload: Dict[str, Any] = {
+            "key_type": "slh-dsa-sha2-128s",
+            "pqc_alg": PQC_ALG_SLH_DSA_SHA2_128S,
+            "pqc_pubkey": derived_pub,
+            "pqc_privkey_hex": sk_bytes.hex(),
+        }
+        return _atomic_write_json(
+            Path(out_path).expanduser(),
+            payload,
+            mode=0o600,
+            overwrite=overwrite,
+        )
+
+    def load_pqc_key_file(self, path: str) -> Tuple[PqcKeyInfo, str]:
+        """Strictly load a FIPS 205 SLH-DSA-SHA2-128s key JSON, rejecting mismatches."""
+        from veritas_lite.pqc_core import PQC_ALG_SLH_DSA_SHA2_128S, validate_pqc_alg, validate_pqc_pubkey_hex
+
+        key_path = Path(path).expanduser().resolve()
+        doc = strict_json_load_file(key_path)
+        if not isinstance(doc, dict):
+            raise ValueError("Plik klucza PQC musi być obiektem JSON.")
+
+        raw_alg = doc.get("pqc_alg")
+        alg_err = validate_pqc_alg(raw_alg)
+        if alg_err:
+            raise ValueError(f"Odrzucono plik klucza PQC: {alg_err}")
+
+        raw_kt = doc.get("key_type")
+        if raw_kt is not None and str(raw_kt).strip().lower() != "slh-dsa-sha2-128s":
+            raise ValueError(
+                f"Odrzucono klucz o key_type={raw_kt!r} (wymagany 'slh-dsa-sha2-128s')."
+            )
+
+        priv_hex = doc.get("pqc_privkey_hex")
+        if not isinstance(priv_hex, str) or not priv_hex.strip():
+            raise ValueError("Plik klucza PQC nie zawiera pola pqc_privkey_hex.")
+        sk_bytes = _parse_pqc_privkey_hex(priv_hex)
+        derived_pub = sk_bytes[32:].hex()
+
+        file_pub = doc.get("pqc_pubkey")
+        if file_pub is not None:
+            _, pk_err = validate_pqc_pubkey_hex(file_pub)
+            if pk_err:
+                raise ValueError(f"Nieprawidłowy pqc_pubkey w pliku: {pk_err}")
+            if str(file_pub) != derived_pub:
+                raise ValueError(
+                    f"Niespójność klucza PQC: pqc_pubkey ({str(file_pub)[:16]}...) != klucz wynikający z pqc_privkey_hex ({derived_pub[:16]}...)."
+                )
+
+        info = PqcKeyInfo(
+            pqc_pubkey=derived_pub,
+            algorithm=PQC_ALG_SLH_DSA_SHA2_128S,
+            backend_name=self.pqc_backend_name(),
+            source_path=str(key_path),
+        )
+        return info, sk_bytes.hex()
+
     # ── E1. Epoch Batching & Anchoring (Tier 1 OTS / Tier 2 VRT1 / Tier 3 RFC3161) ──
     def create_epoch_batch(
         self,
@@ -1110,5 +1197,163 @@ class NotaryController:
             expected_pubkey=exp_pk,
             require_signatures=bool(require_signatures),
             strict=bool(strict),
+            preview_rows=tuple(rows),
+        )
+
+    def audit_stream_file(
+        self,
+        stream_path: str,
+        *,
+        require_eos: bool = True,
+        require_pqc: bool = False,
+        expected_pubkey: Optional[str] = None,
+        expected_pqc_pubkey: Optional[str] = None,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> ChainAuditResult:
+        """Fail-closed audit of a `VERITAS-STREAM-V1` JSON document via `veritas_lite.stream`."""
+        from veritas_lite.stream import STREAM_EPISTEMIC_NOTICE, verify_stream
+
+        _check_cancel(cancel_event)
+        s_path = Path(stream_path).expanduser().resolve()
+        exp_pk = (
+            expected_pubkey.strip().lower()
+            if isinstance(expected_pubkey, str) and expected_pubkey.strip()
+            else None
+        )
+        exp_pqc_pk = (
+            expected_pqc_pubkey.strip().lower()
+            if isinstance(expected_pqc_pubkey, str) and expected_pqc_pubkey.strip()
+            else None
+        )
+        try:
+            doc = strict_json_load_file(s_path)
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
+            return ChainAuditResult(
+                chain_type="veritas_stream_v1",
+                path=str(s_path),
+                ok=False,
+                verdict="FAIL",
+                count=0,
+                message=f"Błąd ścisłego parsowania JSON: {exc}",
+                expected_pubkey=exp_pk,
+                require_signatures=True,
+                strict=bool(require_eos),
+                preview_rows=(),
+            )
+
+        _check_cancel(cancel_event)
+        ok, errs = verify_stream(
+            doc,
+            require_eos=bool(require_eos),
+            require_pqc=bool(require_pqc),
+            expected_pubkey=exp_pk,
+            expected_pqc_pubkey=exp_pqc_pk,
+        )
+        _check_cancel(cancel_event)
+
+        rows: List[Dict[str, Any]] = []
+        chunk_count = len(doc.get("chunks") or []) if isinstance(doc, Mapping) and isinstance(doc.get("chunks"), list) else 0
+        checkpoints = doc.get("checkpoints") if isinstance(doc, Mapping) and isinstance(doc.get("checkpoints"), list) else []
+        for idx, cp in enumerate(checkpoints):
+            if not isinstance(cp, Mapping):
+                continue
+            scheme = str(cp.get("scheme") or "")
+            sig_label = f"{scheme} + PQC" if cp.get("pqc_sig") else scheme
+            rows.append(
+                {
+                    "index": cp.get("seq", idx),
+                    "verifiability": "EOS" if cp.get("is_eos") else f"CHECKPOINT ({sig_label})",
+                    "signed": bool(cp.get("schnorr_hex")),
+                    "signer_pubkey": str(cp.get("pubkey") or ""),
+                    "rolling_hash": str(cp.get("tree_root") or ""),
+                }
+            )
+
+        msg = (
+            f"OK: {chunk_count} fragmentów, {len(checkpoints)} punktów kontrolnych ({STREAM_EPISTEMIC_NOTICE})"
+            if ok
+            else "; ".join(errs)
+        )
+        return ChainAuditResult(
+            chain_type="veritas_stream_v1",
+            path=str(s_path),
+            ok=bool(ok),
+            verdict="OK" if ok else "FAIL",
+            count=chunk_count,
+            message=msg,
+            expected_pubkey=exp_pk,
+            require_signatures=True,
+            strict=bool(require_eos),
+            preview_rows=tuple(rows),
+        )
+
+    def verify_equivocation_proof_file(
+        self,
+        proof_path: str,
+        *,
+        require_pqc: bool = False,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> ChainAuditResult:
+        """Fail-closed verification of a `veritas_equivocation_proof_v1` JSON (anti-framing)."""
+        from veritas_lite.stream import verify_equivocation_proof
+
+        _check_cancel(cancel_event)
+        p_path = Path(proof_path).expanduser().resolve()
+        try:
+            doc = strict_json_load_file(p_path)
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
+            return ChainAuditResult(
+                chain_type="veritas_equivocation_proof_v1",
+                path=str(p_path),
+                ok=False,
+                verdict="FAIL",
+                count=0,
+                message=f"Błąd ścisłego parsowania JSON: {exc}",
+                expected_pubkey=None,
+                require_signatures=True,
+                strict=True,
+                preview_rows=(),
+            )
+
+        _check_cancel(cancel_event)
+        ok, errs = verify_equivocation_proof(doc, require_pqc=bool(require_pqc))
+        _check_cancel(cancel_event)
+
+        rows: List[Dict[str, Any]] = []
+        violation = ""
+        proof_len = 0
+        if isinstance(doc, Mapping):
+            violation = str(doc.get("violation") or "")
+            cp_raw = doc.get("consistency_proof")
+            if isinstance(cp_raw, list):
+                proof_len = len(cp_raw)
+            for label in ("checkpoint_a", "checkpoint_b"):
+                cp = doc.get(label)
+                if isinstance(cp, Mapping):
+                    rows.append(
+                        {
+                            "index": cp.get("seq", ""),
+                            "verifiability": f"{label} ({violation or 'EQUIVOCATION'})",
+                            "signed": bool(cp.get("schnorr_hex")),
+                            "signer_pubkey": str(cp.get("pubkey") or ""),
+                            "rolling_hash": str(cp.get("tree_root") or ""),
+                        }
+                    )
+
+        msg = (
+            f"DOWÓD EKWIWOKACJI POTWIERDZONY: violation={violation}, proof_nodes={proof_len}"
+            if ok
+            else "; ".join(errs)
+        )
+        return ChainAuditResult(
+            chain_type="veritas_equivocation_proof_v1",
+            path=str(p_path),
+            ok=bool(ok),
+            verdict="OK" if ok else "FAIL",
+            count=len(rows),
+            message=msg,
+            expected_pubkey=None,
+            require_signatures=True,
+            strict=True,
             preview_rows=tuple(rows),
         )

@@ -177,7 +177,9 @@ class I18nEngine:
     def _detect_initial_language(self):
         """Wykrywa język systemu operacyjnego z bezpiecznym fallbackiem."""
         try:
-            sys_lang, _ = locale.getdefaultlocale()
+            sys_lang, _ = locale.getlocale()
+            if not sys_lang:
+                sys_lang = os.environ.get("LC_ALL") or os.environ.get("LANG") or ""
             if sys_lang:
                 lang_prefix = sys_lang[:2].lower()
                 if lang_prefix in SUPPORTED_LANGUAGES:

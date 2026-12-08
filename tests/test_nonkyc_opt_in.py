@@ -54,7 +54,7 @@ def _real_fetch_thread_cls():
     tu potrzebujemy prawdziwej klasy, ale z sesją nagrywającą zamiast sieci."""
     import timechain_app_qt
     cls = getattr(timechain_app_qt, "_REAL_APIFetchThread", None) or timechain_app_qt.APIFetchThread
-    assert hasattr(cls, "run") and cls.__module__ == "timechain_app_qt", "brak prawdziwej klasy APIFetchThread"
+    assert hasattr(cls, "run") and cls.__module__ in ("timechain_app_qt", "veritas_desktop.ui.timechain_app_qt"), "brak prawdziwej klasy APIFetchThread"
     return cls
 
 

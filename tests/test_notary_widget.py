@@ -657,6 +657,24 @@ def test_notary_widget_gui_offscreen_smoke(tmp_path: Path) -> None:
         # Policy toggles include v1.2.2 PQC anti-downgrade opt-in
         assert w.chk_req_pqc.isChecked() is False
 
+        # Seal hybrid PQC toggle, Chains 4 types (Flight Recorder / Audit Trail / Stream / Equivocation), masked PQC key
+        assert w.chk_seal_hybrid_pqc.isChecked() is False
+        assert w.combo_chain_type.count() == 4
+        assert w.chk_chain_req_eos.isChecked() is True
+        assert w.chk_chain_req_pqc.isChecked() is False
+        assert w.edit_pqc_priv.echoMode() == QLineEdit.Password
+
+        stream_file = tmp_path / "telemetry.stream.json"
+        stream_file.write_text("{}", encoding="utf-8")
+        w.route_path(str(stream_file))
+        assert w.tabs.currentIndex() == w.TAB_CHAINS
+
+        if w.controller.pqc_backend_name() is not None:
+            w._action_generate_pqc_key()
+            assert len(w.edit_pqc_pub.text()) == 64
+            assert len(w.edit_pqc_priv.text()) == 128
+            assert w.edit_pqc_priv.echoMode() == QLineEdit.Password
+
         # Background TaskWorker smoke test (off UI thread)
         received = []
         worker = TaskWorker(lambda cancel_event=None: {"ok": True}, pass_cancel_event=True)
@@ -784,3 +802,157 @@ def test_v122_pqc_hybrid_v2_seal_and_require_pqc_anti_downgrade(tmp_path: Path) 
         run_check_v1=False,
     )
     assert v2_tampered.ok is False
+
+
+def test_pqc_key_file_save_load_and_fail_closed_validation(tmp_path: Path) -> None:
+    from notary_widget.controller import PqcKeyInfo
+
+    ctrl = NotaryController()
+    if ctrl.pqc_backend_name() is None:
+        pytest.skip("Optional PQC backend not installed")
+
+    pqc_pub_hex, pqc_priv_hex = ctrl.generate_pqc_keypair()
+    info = PqcKeyInfo(pqc_pubkey=pqc_pub_hex, backend_name=ctrl.pqc_backend_name())
+    out_file = tmp_path / "curator_pqc.json"
+
+    saved = ctrl.save_pqc_key_file(info, pqc_priv_hex, str(out_file), overwrite=False)
+    assert Path(saved).is_file()
+    if os.name == "posix":
+        assert stat.S_IMODE(Path(saved).stat().st_mode) == 0o600
+
+    with pytest.raises(FileExistsError):
+        ctrl.save_pqc_key_file(info, pqc_priv_hex, str(out_file), overwrite=False)
+
+    loaded_info, loaded_priv = ctrl.load_pqc_key_file(saved)
+    assert loaded_info.pqc_pubkey == pqc_pub_hex
+    assert loaded_info.algorithm == "SLH-DSA-SHA2-128s"
+    assert loaded_priv == pqc_priv_hex
+
+    # Tampered pqc_pubkey mismatch must fail closed
+    tampered = json.loads(Path(saved).read_text(encoding="utf-8"))
+    tampered["pqc_pubkey"] = ("0" if pqc_pub_hex[0] != "0" else "1") + pqc_pub_hex[1:]
+    tampered_path = tmp_path / "bad_pub.json"
+    tampered_path.write_text(json.dumps(tampered), encoding="utf-8")
+    with pytest.raises(ValueError):
+        ctrl.load_pqc_key_file(str(tampered_path))
+
+    # Unsupported algorithm must fail closed
+    bad_alg = json.loads(Path(saved).read_text(encoding="utf-8"))
+    bad_alg["pqc_alg"] = "SLH-DSA-FAKE"
+    bad_alg_path = tmp_path / "bad_alg.json"
+    bad_alg_path.write_text(json.dumps(bad_alg), encoding="utf-8")
+    with pytest.raises(ValueError):
+        ctrl.load_pqc_key_file(str(bad_alg_path))
+
+
+def test_audit_stream_file_v1_eos_truncation_and_v2_pqc(tmp_path: Path) -> None:
+    from veritas_lite.stream import VeritasStream
+
+    ctrl = NotaryController()
+    key_info, priv_hex = ctrl.generate_keypair()
+    priv_bytes = bytes.fromhex(priv_hex)
+
+    # 1) Open v1 stream: passes allow-open (require_eos=False), fails require_eos=True & require_pqc=True
+    w_v1 = VeritasStream("desktop-stream-01", privkey=priv_bytes, checkpoint_interval=2)
+    w_v1.append(b"chunk-0")
+    w_v1.append(b"chunk-1")
+
+    open_path = tmp_path / "open.stream.json"
+    open_path.write_text(json.dumps(w_v1.to_dict()), encoding="utf-8")
+
+    res_open_ok = ctrl.audit_stream_file(
+        str(open_path),
+        require_eos=False,
+        require_pqc=False,
+        expected_pubkey=key_info.pubkey_xonly,
+    )
+    assert res_open_ok.ok is True
+    assert res_open_ok.count == 2
+
+    res_trunc = ctrl.audit_stream_file(str(open_path), require_eos=True)
+    assert res_trunc.ok is False
+    assert "TRUNCATED_STREAM" in res_trunc.message
+
+    res_downgrade = ctrl.audit_stream_file(str(open_path), require_eos=False, require_pqc=True)
+    assert res_downgrade.ok is False
+    assert "PQC_REQUIRED_DOWNGRADE_REJECTED" in res_downgrade.message
+
+    # Close v1 stream with terminal EOS checkpoint -> passes require_eos=True
+    w_v1.append(b"chunk-2")
+    w_v1.close()
+    closed_path = tmp_path / "closed.stream.json"
+    closed_path.write_text(json.dumps(w_v1.to_dict()), encoding="utf-8")
+    res_closed_ok = ctrl.audit_stream_file(
+        str(closed_path),
+        require_eos=True,
+        expected_pubkey=key_info.pubkey_xonly,
+    )
+    assert res_closed_ok.ok is True
+    assert res_closed_ok.count == 3
+    assert any("EOS" in str(r.get("verifiability")) for r in res_closed_ok.preview_rows)
+
+    # 2) Hybrid v2 PQC stream when optional PQC backend is installed
+    if ctrl.pqc_backend_name() is None:
+        pytest.skip("Optional PQC backend not installed")
+
+    pqc_pub_hex, pqc_priv_hex = ctrl.generate_pqc_keypair()
+    w_v2 = VeritasStream(
+        "desktop-stream-v2",
+        privkey=priv_bytes,
+        pqc_privkey=bytes.fromhex(pqc_priv_hex),
+        checkpoint_interval=2,
+    )
+    w_v2.append(b"pqc-chunk-0")
+    w_v2.append(b"pqc-chunk-1")
+    w_v2.close()
+
+    v2_path = tmp_path / "hybrid.stream.json"
+    v2_path.write_text(json.dumps(w_v2.to_dict()), encoding="utf-8")
+    res_v2_ok = ctrl.audit_stream_file(
+        str(v2_path),
+        require_eos=True,
+        require_pqc=True,
+        expected_pubkey=key_info.pubkey_xonly,
+        expected_pqc_pubkey=pqc_pub_hex,
+    )
+    assert res_v2_ok.ok is True
+    assert res_v2_ok.count == 2
+
+
+def test_verify_equivocation_proof_file_inconsistent_history_and_anti_framing(tmp_path: Path) -> None:
+    from veritas_lite.stream import VeritasStream, detect_equivocation
+
+    ctrl = NotaryController()
+    _key_info, priv_hex = ctrl.generate_keypair()
+    priv_bytes = bytes.fromhex(priv_hex)
+
+    # Forking curator commits two conflicting histories at seq=1 vs seq=3
+    branch_a = VeritasStream("forked-curator", privkey=priv_bytes, checkpoint_interval=10)
+    branch_a.append(b"shared-0")
+    branch_a.append(b"honest-1")
+    cp_a = branch_a.checkpoint(is_eos=False)
+
+    branch_b = VeritasStream("forked-curator", privkey=priv_bytes, checkpoint_interval=10)
+    branch_b.append(b"shared-0")
+    branch_b.append(b"rewritten-1")
+    branch_b.append(b"branch-b-2")
+    branch_b.append(b"branch-b-3")
+    cp_b = branch_b.checkpoint(is_eos=True)
+
+    proof = detect_equivocation(cp_a, cp_b, stream_b=branch_b.to_dict())
+    assert proof is not None
+    assert proof["violation"] == "EQUIVOCATION_INCONSISTENT_HISTORY"
+
+    proof_path = tmp_path / "fork.equivocation.json"
+    proof_path.write_text(json.dumps(proof), encoding="utf-8")
+    res_ok = ctrl.verify_equivocation_proof_file(str(proof_path))
+    assert res_ok.ok is True
+    assert "EQUIVOCATION_INCONSISTENT_HISTORY" in res_ok.message
+
+    # Anti-framing guard: corrupting actual_prefix_root MUST fail closed
+    tampered = dict(proof)
+    tampered["actual_prefix_root"] = ("f" if proof["actual_prefix_root"][0] != "f" else "0") + proof["actual_prefix_root"][1:]
+    tampered_path = tmp_path / "tampered.equivocation.json"
+    tampered_path.write_text(json.dumps(tampered), encoding="utf-8")
+    res_fail = ctrl.verify_equivocation_proof_file(str(tampered_path))
+    assert res_fail.ok is False

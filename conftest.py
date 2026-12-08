@@ -87,7 +87,7 @@ def pytest_sessionfinish(session, exitstatus):
 
 @pytest.fixture(autouse=True)
 def _isolated_user_home(tmp_path, monkeypatch):
-    """Każdy test dostaje własny, pusty 'profil użytkownika' (V5)."""
+    """Każdy test dostaje własny, pusty 'profil użytkownika' (V5) oraz izolowany backend keyring."""
     fake_home = str(tmp_path / "home")
     app_dir = os.path.join(fake_home, ".TimechainWidget")
     os.makedirs(app_dir, exist_ok=True)
@@ -95,6 +95,36 @@ def _isolated_user_home(tmp_path, monkeypatch):
     monkeypatch.setenv("APPDATA", fake_home)
     monkeypatch.setenv("HOME", fake_home)
     monkeypatch.setenv("USERPROFILE", fake_home)
+
+    prev_keyring = None
+    _kr_mod = None
+    try:
+        import keyring as _kr_mod
+        from keyring.backend import KeyringBackend as _KeyringBackend
+        from keyring.errors import PasswordDeleteError as _PasswordDeleteError
+
+        class _InMemoryKeyring(_KeyringBackend):
+            priority = 10
+
+            def __init__(self):
+                self._store = {}
+
+            def get_password(self, service, username):
+                return self._store.get((service, username))
+
+            def set_password(self, service, username, password):
+                self._store[(service, username)] = password
+
+            def delete_password(self, service, username):
+                if (service, username) not in self._store:
+                    raise _PasswordDeleteError(f"{service}/{username} not found")
+                del self._store[(service, username)]
+
+        prev_keyring = _kr_mod.get_keyring()
+        _kr_mod.set_keyring(_InMemoryKeyring())
+    except Exception:
+        prev_keyring = None
+        _kr_mod = None
 
     # Seed konfiguracji: audio wyłączone (testy widgetów nie odpalają WASAPI),
     # onboarding ukończony (brak kreatora), reszta z defaultów ConfigManagera.
@@ -107,7 +137,14 @@ def _isolated_user_home(tmp_path, monkeypatch):
     with open(os.path.join(app_dir, "timechain_config_v15.json"), "w", encoding="utf-8") as f:
         json.dump(seed, f)
 
-    yield fake_home
+    try:
+        yield fake_home
+    finally:
+        if _kr_mod is not None and prev_keyring is not None:
+            try:
+                _kr_mod.set_keyring(prev_keyring)
+            except Exception:
+                pass
 
 
 # ---------------------------------------------------------------------------
