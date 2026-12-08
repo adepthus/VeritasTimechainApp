@@ -37,7 +37,9 @@ HIDDEN = [
     "numpy", "PIL", "PIL.Image", "PIL.ImageDraw", "PIL.ImageFont", "PIL.ImageGrab",
     "requests", "urllib3", "certifi", "idna", "charset_normalizer", "qrcode", "socks", "websocket", "cffi",
     "pikepdf", "reportlab", "opentimestamps", "keyring", "hwilib", "mss",
-    "veritas_lite", "veritas_lite._json_strict", "veritas_lite.extensions", "veritas_lite.extensions.dual_rail",
+    "veritas_lite", "veritas_lite._json_strict", "veritas_lite.pqc_core",
+    "veritas_lite.stream", "veritas_lite._stream_merkle",
+    "veritas_lite.extensions", "veritas_lite.extensions.dual_rail",
     "veritas_core",
     "veritas_desktop", "veritas_desktop._compat", "veritas_desktop._paths",
     # notary zone

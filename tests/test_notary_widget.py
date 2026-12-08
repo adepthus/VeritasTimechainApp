@@ -44,6 +44,7 @@ from notary_widget.controller import (  # noqa: E402
     OperationCancelledError,
     RFC3161_DISCLAIMER,
     require_veritas_lite_v113,
+    require_veritas_lite_v122,
 )
 from veritas_lite.audit_trail import VeritasAuditTrail  # noqa: E402
 from veritas_lite.veritas_iteration_loop import append_step_jsonl  # noqa: E402
@@ -105,11 +106,12 @@ def test_architecture_and_purity_guards() -> None:
                         f"Raw json.{node.attr} forbidden in {fpath.name}; use veritas_lite._json_strict"
                     )
 
-    # Confirm engine version guard enforces >=1.1.3,<2.0.0
-    ver_mod = require_veritas_lite_v113()
+    # Confirm engine version guard enforces >=1.2.2,<2.0.0 (and preserves legacy alias)
+    ver_mod = require_veritas_lite_v122()
+    assert require_veritas_lite_v113() is ver_mod
     ver = str(getattr(ver_mod, "__version__", ""))
     parts = tuple(int(p) for p in ver.split(".")[:3])
-    assert (1, 1, 3) <= parts < (2, 0, 0)
+    assert (1, 2, 2) <= parts < (2, 0, 0)
 
 
 # ── 2. Full Cycle: Dir -> Manifest -> Signed Bundle -> Verify -> Tamper ──────
@@ -652,6 +654,9 @@ def test_notary_widget_gui_offscreen_smoke(tmp_path: Path) -> None:
         assert w.edit_key_type.text() == "bip340-untweaked-xonly"
         assert w.edit_key_priv.echoMode() == QLineEdit.Password
 
+        # Policy toggles include v1.2.2 PQC anti-downgrade opt-in
+        assert w.chk_req_pqc.isChecked() is False
+
         # Background TaskWorker smoke test (off UI thread)
         received = []
         worker = TaskWorker(lambda cancel_event=None: {"ok": True}, pass_cancel_event=True)
@@ -667,3 +672,115 @@ def test_notary_widget_gui_offscreen_smoke(tmp_path: Path) -> None:
         w.close()
         w.deleteLater()
         app.processEvents()
+
+
+# ── 6. veritas-lite 1.2.2 Hybrid PQC v2 & Anti-Downgrade ─────────────────────
+
+def test_v122_pqc_hybrid_v2_seal_and_require_pqc_anti_downgrade(tmp_path: Path) -> None:
+    ctrl = NotaryController()
+    key_info, priv_hex = ctrl.generate_keypair()
+
+    doc_text = "Deterministic evidence for v1.2.2 PQC compatibility\n"
+    doc_file = tmp_path / "artifact.txt"
+    doc_file.write_bytes(doc_text.encode("utf-8"))
+
+    # 1) v1 bundle passes normal verification, MUST fail closed when require_pqc=True
+    v1_out = tmp_path / "v1_out"
+    v1_seal = ctrl.seal_target(
+        doc_file,
+        output_dir=v1_out,
+        ai_claim="v1 baseline",
+        privkey_hex=priv_hex,
+    )
+    assert v1_seal.signature_scheme == "veritas/bundle-sig/v1"
+    assert v1_seal.pqc_pubkey is None
+
+    v1_ok = ctrl.verify_bundle(v1_seal.bundle_path, content_path=doc_file, require_pqc=False, run_check_v1=False)
+    assert v1_ok.ok is True
+
+    v1_downgrade = ctrl.verify_bundle(
+        v1_seal.bundle_path,
+        content_path=doc_file,
+        require_pqc=True,
+        run_check_v1=False,
+    )
+    assert v1_downgrade.ok is False
+    assert any("PQC_REQUIRED_DOWNGRADE_REJECTED" in e for e in v1_downgrade.errors)
+
+    # Self-contained CHECK-V1 v1 document MUST also fail closed with PQC_REQUIRED_DOWNGRADE_REJECTED
+    v1_check_path = tmp_path / "v1_check.bundle.json"
+    v1_doc = json.loads(Path(v1_seal.bundle_path).read_text(encoding="utf-8"))
+    v1_doc["profile"] = "CHECK-V1"
+    v1_doc["content_utf8"] = doc_text
+    v1_check_path.write_text(json.dumps(v1_doc), encoding="utf-8")
+    v1_check_downgrade = ctrl.verify_bundle(
+        v1_check_path,
+        content_path=doc_file,
+        require_pqc=True,
+        run_check_v1=True,
+    )
+    assert v1_check_downgrade.ok is False
+    assert v1_check_downgrade.check_v1_ok is False
+    assert v1_check_downgrade.check_v1_reason == "PQC_REQUIRED_DOWNGRADE_REJECTED"
+
+    # 2) Hybrid v2 seal + verify + tamper fail-closed when optional PQC backend is installed
+    backend_name = ctrl.pqc_backend_name()
+    if backend_name is None:
+        pytest.skip("Optional PQC backend not installed")
+
+    pqc_pub_hex, pqc_priv_hex = ctrl.generate_pqc_keypair()
+    assert len(pqc_pub_hex) == 64
+    assert len(pqc_priv_hex) == 128
+
+    v2_out = tmp_path / "v2_out"
+    v2_seal = ctrl.seal_target(
+        doc_file,
+        output_dir=v2_out,
+        ai_claim="v2 hybrid BIP-340 + SLH-DSA-SHA2-128s",
+        privkey_hex=priv_hex,
+        pqc_privkey_hex=pqc_priv_hex,
+    )
+    assert v2_seal.signature_scheme == "veritas/bundle-sig/v2"
+    assert v2_seal.signer_pubkey == key_info.pubkey_xonly
+    assert v2_seal.pqc_pubkey == pqc_pub_hex
+
+    v2_ok = ctrl.verify_bundle(
+        v2_seal.bundle_path,
+        content_path=doc_file,
+        require_signature=True,
+        require_envelope_signature=True,
+        require_canonical_mass=True,
+        require_pqc=True,
+        run_check_v1=False,
+    )
+    assert v2_ok.ok is True
+    assert v2_ok.signature_scheme == "veritas/bundle-sig/v2"
+    assert v2_ok.pqc_pubkey == pqc_pub_hex
+
+    # Self-contained CHECK-V1 v2 document passes both verify_bundle_dict and CHECK-V1 with require_pqc=True
+    v2_check_path = tmp_path / "v2_check.bundle.json"
+    v2_doc = json.loads(Path(v2_seal.bundle_path).read_text(encoding="utf-8"))
+    v2_doc["profile"] = "CHECK-V1"
+    v2_doc["content_utf8"] = doc_text
+    v2_check_path.write_text(json.dumps(v2_doc), encoding="utf-8")
+    v2_check_ok = ctrl.verify_bundle(
+        v2_check_path,
+        content_path=doc_file,
+        require_pqc=True,
+        run_check_v1=True,
+    )
+    assert v2_check_ok.ok is True
+    assert v2_check_ok.check_v1_ok is True
+
+    # 3) Tampering ai_claim invalidates both BIP-340 and SLH-DSA v2 envelope fail-closed
+    tampered_path = tmp_path / "tampered_v2.bundle.json"
+    tampered_doc = json.loads(Path(v2_seal.bundle_path).read_text(encoding="utf-8"))
+    tampered_doc["ai_claim"] = "tampered after hybrid sealing"
+    tampered_path.write_text(json.dumps(tampered_doc), encoding="utf-8")
+    v2_tampered = ctrl.verify_bundle(
+        tampered_path,
+        content_path=doc_file,
+        require_pqc=True,
+        run_check_v1=False,
+    )
+    assert v2_tampered.ok is False

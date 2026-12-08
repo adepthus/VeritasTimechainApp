@@ -1,7 +1,7 @@
 # Veritas Notary Desktop (`veritas-notary-desktop` v21.6.0)
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Core: veritas-lite 1.1.3](https://img.shields.io/badge/veritas--lite-1.1.3-brightgreen.svg)](https://github.com/adepthus/veritas-lite)
+[![Core: veritas-lite 1.2.2](https://img.shields.io/badge/veritas--lite-1.2.2-brightgreen.svg)](https://github.com/adepthus/veritas-lite)
 [![Release: v21.6.0](https://img.shields.io/badge/Release-v21.6.0-informational.svg)](https://gitlab.com/adepthus/veritas-notary-desktop/-/releases/v21.6.0)
 [![Python: 3.10–3.13](https://img.shields.io/badge/Python-3.10--3.13-yellow.svg)](pyproject.toml)
 
@@ -12,7 +12,7 @@ Seals bytes locally with `SHA-256` + `BLAKE2b-256`, signs with `BIP-340` Schnorr
 
 > **Layer 3 Desktop Application** (`python run.py` / portable Windows x64 binary).  
 > **Repository & Release Lineage:** Canonical development and signed binary releases live on **[GitLab (`gitlab.com/adepthus/veritas-notary-desktop`)](https://gitlab.com/adepthus/veritas-notary-desktop)**; **[GitHub (`github.com/adepthus/VeritasTimechainApp`)](https://github.com/adepthus/VeritasTimechainApp)** is a read-only mirror. The desktop application follows its continuous `v21.x` release lineage while delegating Layer 1 cryptographic verification to [`veritas-lite`](https://github.com/adepthus/veritas-lite) (`v1.x`) and keeping the wire/seal protocol constant `VERITAS_PROTOCOL_VERSION = "v10.3"`.  
-> **Need headless CI gates, Python/MCP pre-execution tool gating, or zero-GUI verification?** Use the standalone **Layer 1** core library **[`veritas-lite >= 1.1.3`](https://github.com/adepthus/veritas-lite)** ([GitLab mirror](https://gitlab.com/adepthus/veritas-lite), Apache-2.0, single dependency `embit`).  
+> **Need headless CI gates, Python/MCP pre-execution tool gating, `VERITAS-STREAM-V1` `O(log N)` stream proofs, or optional FIPS 205 `[pqc]` hybrid verification?** Use the standalone **Layer 1** core library **[`veritas-lite >= 1.2.2`](https://github.com/adepthus/veritas-lite)** ([GitLab mirror](https://gitlab.com/adepthus/veritas-lite), Apache-2.0, single core dependency `embit`).  
 > License: **Apache-2.0** (code + Rust core; [LICENSE](LICENSE), [NOTICE](NOTICE)) · **CC-BY-4.0** (documentation under `doc/`).
 
 ---
@@ -74,7 +74,7 @@ python veritas_check.py demo_agent/check.json
 The application strictly separates its **fail-closed cryptographic core** from its **optional desktop visual layer**.
 
 ### 1. Fail-Closed Sovereign Notary (Core Layer 3 — Default)
-All cryptographic sealing, canonical bundle verification (`veritas_ai_bundle_v1`), RFC 6962 Merkle batching, and epistemic mass recomputation delegate directly to **`veritas-lite 1.1.3`** — zero GPU or visual dependencies required:
+All cryptographic sealing, canonical bundle verification (`veritas_ai_bundle_v1`, `veritas/bundle-sig/v1` and optional FIPS 205 hybrid `veritas/bundle-sig/v2` via `veritas-lite[pqc]`), RFC 6962 Merkle batching, and epistemic mass recomputation delegate directly to **`veritas-lite >= 1.2.2`** — zero GPU or visual dependencies required:
 
 - **Notary Widget (`notary_widget/`)** — 5-tab fail-closed GUI (*Seal*, *Verify*, *Batch & Anchor*, *Chains*, *Keys*) executing hashing, signing, and verification off the UI thread.
 - **Orthogonal Epistemic Mass** — strictly separates $\mathcal{M}_E = (M_{\text{irreversibility}}, M_{\text{verifiability}})$; any scalar presented as a "truth score" is rejected fail-closed (`SCALAR_TRUTH`).
@@ -83,11 +83,11 @@ All cryptographic sealing, canonical bundle verification (`veritas_ai_bundle_v1`
 
 ![Veritas Notary Widget — Fail-Closed Verification & Epistemic Mass](doc/media/notary_workbench.png)
 
-### 2. Optional Desktop Visual Workbench (65 OpenGL Shaders & 60 FPS HUD)
+### 2. Optional Desktop Visual Workbench (70 Curated OpenGL Shaders & 60 FPS HUD)
 > *Strictly optional desktop UX layer for real-time Bitcoin / BLAKE2b block monitoring — never required, imported, or loaded by `veritas-lite`, CLI verification, or CI gates.*
 
 - **3D Glass Plate HUD (`3d_glass_plate`)** — layered atmospheric mist & optical overlays, L-reticle corner optics, rotating horological astrolabe, microcircuit data pulses, and proportional lower-chamber resizing (`40%–300%` via bottom-bezel drag, `Shift + Mouse Wheel`, right-click menu, or Customizer slider).
-- **65 OpenGL Shaders (incl. 6 Cinema GGX PBR / ACES Filmic / Multi-Bounce RT Flagships)** — `u_raytrace_mode` (`Standard` / `High` / `Ultra RT`), Studio HDRI IBL, soft shadows, ambient occlusion, and multi-bounce reflection/refraction across *Golden Satoshi Monolith*, *Sovereign Coin PBR 3D*, *Liquid Gold Mercury Ocean*, *Raytraced Crystal Prism Chamber*, *BTC / XTB Dual-Chain Helix 3D*, and *Zero-Knowledge Cryptographic Dome*.
+- **70 Curated OpenGL Shaders (incl. 6 Cinema GGX PBR / ACES Filmic / Multi-Bounce RT Flagships)** — `u_raytrace_mode` (`Standard` / `High` / `Ultra RT`), Studio HDRI IBL, soft shadows, ambient occlusion, and multi-bounce reflection/refraction across *Golden Satoshi Monolith*, *Sovereign Coin PBR 3D*, *Liquid Gold Mercury Ocean*, *Raytraced Crystal Prism Chamber*, *BTC / XTB Dual-Chain Helix 3D*, and *Zero-Knowledge Cryptographic Dome*.
 
 ![3D Glass Plate HUD — Atmospheric Optics & Proportional Chamber](doc/media/hud_3d_glass_showcase.png)
 

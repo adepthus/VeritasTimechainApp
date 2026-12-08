@@ -83,15 +83,15 @@ def _final_l1(doc: Doc) -> Reason:
     return "SCHEMA" if errs else None
 
 
-def check_document(doc: Any) -> Reason:
+def check_document(doc: Any, *, require_pqc: bool = False) -> Reason:
     """Return None when compliant, else one machine-readable failure token."""
-    ok, reason = _lite_check_document(doc)
+    ok, reason = _lite_check_document(doc, require_pqc=require_pqc)
     if not ok:
         return reason or "SCHEMA"
     return _final_l1(doc)
 
 
-def check_path(path: str) -> Reason:
+def check_path(path: str, *, require_pqc: bool = False) -> Reason:
     try:
         raw = open(path, "rb").read()
     except OSError:
@@ -106,16 +106,19 @@ def check_path(path: str) -> Reason:
         doc = json.loads(text)
     except json.JSONDecodeError:
         return "SCHEMA"
-    return check_document(doc)
+    return check_document(doc, require_pqc=require_pqc)
 
 
 def main(argv=None) -> int:
-    if argv is None:
-        argv = sys.argv[1:]
-    if len(argv) != 1 or not argv[0] or argv[0].startswith("-") or not os.path.isfile(argv[0]):
+    args = list(sys.argv[1:] if argv is None else argv)
+    require_pqc = False
+    if "--require-pqc" in args:
+        require_pqc = True
+        args.remove("--require-pqc")
+    if len(args) != 1 or not args[0] or args[0].startswith("-") or not os.path.isfile(args[0]):
         _err("USAGE")
         return 2
-    reason = check_path(argv[0])
+    reason = check_path(args[0], require_pqc=require_pqc)
     if reason == "USAGE":
         _err("USAGE")
         return 2

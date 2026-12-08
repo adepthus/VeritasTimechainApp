@@ -10,6 +10,7 @@ and optional dual-rail (`confirmations_xtb`) mass parameters.
 """
 from __future__ import annotations
 
+import importlib
 from typing import Any, Dict, List, Optional
 
 from _veritas_lite_bridge import ensure_veritas_lite
@@ -126,8 +127,10 @@ def build_ai_bundle(
     verifiability_evidence: Optional[Dict[str, Any]] = None,
     sign_privkey: Optional[bytes] = None,
     extra: Optional[Dict[str, Any]] = None,
+    sign_pqc_privkey: Optional[bytes] = None,
+    pqc_pubkey: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Build `veritas_ai_bundle_v1` via `veritas_lite`, supporting desktop `dual_rail_final`."""
+    """Build `veritas_ai_bundle_v1` via `veritas_lite`, supporting v2 hybrid PQC and desktop `dual_rail_final`."""
     if l1 is None and dual_rail_final is not None:
         if dual_rail_final.get("intent") == FINAL_DUAL_RAIL_INTENT:
             l1 = dict(dual_rail_final)
@@ -153,6 +156,8 @@ def build_ai_bundle(
         verifiability_evidence=verifiability_evidence,
         sign_privkey=sign_privkey,
         extra=extra,
+        sign_pqc_privkey=sign_pqc_privkey,
+        pqc_pubkey=pqc_pubkey,
     )
 
     eff_l1 = bundle.get("l1") if isinstance(bundle.get("l1"), dict) else {}
@@ -198,3 +203,10 @@ def seal_from_proof_dict(proof: Dict[str, Any], tip_a: int = 0, tip_b: int = 0) 
         "hash_a": str(proof.get("hash_a") or ""),
         "hash_b": str(proof.get("hash_b") or ""),
     }
+
+
+def __getattr__(name: str) -> Any:
+    """Lazy PEP 562 pass-through for v1.2.x `veritas_lite.veritas_ai_bundle` symbols (e.g. `BUNDLE_SIG_SCHEME_V2`)."""
+    if name in ("BUNDLE_SIG_SCHEME_V2", "canonical_bundle_signing_bytes_v2"):
+        return getattr(importlib.import_module("veritas_lite.veritas_ai_bundle"), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

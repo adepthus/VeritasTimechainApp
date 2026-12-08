@@ -95,7 +95,7 @@ def test_cube_faces_match_current_notary_and_do_not_repeat():
     vault = "\n".join(faces[1])
     assert "BIP-340" in vault
     assert "FAIL-CLOSED" in vault
-    assert "1.1.3" in vault or "LITE" in vault
+    assert "1.2.2" in vault or "LITE" in vault
     witness = "\n".join(faces[2])
     assert "adepthus-was-here" in witness
     assert "984943" in witness

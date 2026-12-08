@@ -6,7 +6,7 @@ License: Apache-2.0 (see LICENSE and NOTICE).
 Hard architectural guarantees:
   - Zero GUI / Qt imports (100% testable without an event loop or display).
   - Zero duplicated cryptography, hashing, score math, or raw `json.load`/`json.loads`.
-  - Every cryptographic & parsing operation delegates directly to `veritas_lite>=1.1.3,<2.0.0`.
+  - Every cryptographic & parsing operation delegates directly to `veritas_lite>=1.2.2,<2.0.0`.
   - Fail-closed outputs: never overwrites existing files without explicit `overwrite=True`,
     writes signing key files atomically with `0o600` on POSIX, and never leaks `privkey_hex`
     in `__repr__` or structured results.
@@ -24,7 +24,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 from _veritas_lite_bridge import ensure_veritas_lite
 
-_MIN_VERSION = (1, 1, 3)
+_MIN_VERSION = (1, 2, 2)
 _MAX_MAJOR = 2
 
 IRREVERSIBILITY_DISCLAIMER = "Indeks kosztu rewizji zapisu — NIE mierzy prawdy"
@@ -40,6 +40,7 @@ RFC3161_DISCLAIMER = (
 )
 
 _HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+_HEX128_RE = re.compile(r"^[0-9a-fA-F]{128}$")
 
 
 class OperationCancelledError(RuntimeError):
@@ -53,20 +54,24 @@ def _parse_semver_tuple(version_str: str) -> Tuple[int, int, int]:
     return int(match.group(1)), int(match.group(2)), int(match.group(3))
 
 
-def require_veritas_lite_v113():
-    """Ensure Layer 1 `veritas_lite>=1.1.3,<2.0.0` is loaded and return the module."""
+def require_veritas_lite_v122():
+    """Ensure Layer 1 `veritas_lite>=1.2.2,<2.0.0` is loaded and return the module."""
     mod = ensure_veritas_lite()
     ver_str = getattr(mod, "__version__", "")
     ver_tuple = _parse_semver_tuple(ver_str)
     if ver_tuple < _MIN_VERSION or ver_tuple[0] >= _MAX_MAJOR:
         raise RuntimeError(
-            f"Veritas Notary Widget requires veritas-lite>=1.1.3,<2.0.0, found {ver_str!r}"
+            f"Veritas Notary Widget requires veritas-lite>=1.2.2,<2.0.0, found {ver_str!r}"
         )
     return mod
 
 
+# Backward-compatible alias retained for legacy imports/tests.
+require_veritas_lite_v113 = require_veritas_lite_v122
+
+
 # Resolve Layer 1 engine once on module import and bind canonical primitives.
-_vl = require_veritas_lite_v113()
+_vl = require_veritas_lite_v122()
 
 from veritas_lite._json_strict import strict_json_load_file, strict_json_loads  # noqa: E402
 from veritas_lite.audit_trail import VeritasAuditTrail  # noqa: E402
@@ -86,6 +91,7 @@ from veritas_lite.timestamp_engine import (  # noqa: E402
 )
 from veritas_lite.veritas_ai_bundle import (  # noqa: E402
     BUNDLE_SIG_SCHEME_V1,
+    BUNDLE_SIG_SCHEME_V2,
     build_ai_bundle,
     compute_bundle_digest,
     write_ai_bundle,
@@ -192,6 +198,17 @@ def _parse_privkey_hex(privkey_hex: str) -> bytes:
         raw = raw[2:]
     if not _HEX64_RE.match(raw):
         raise ValueError("Klucz prywatny musi mieć dokładnie 64 znaki szesnastkowe (32 bajty).")
+    return bytes.fromhex(raw)
+
+
+def _parse_pqc_privkey_hex(pqc_privkey_hex: str) -> bytes:
+    raw = str(pqc_privkey_hex or "").strip()
+    if raw.startswith("0x") or raw.startswith("0X"):
+        raw = raw[2:]
+    if not _HEX128_RE.match(raw):
+        raise ValueError(
+            "Klucz prywatny SLH-DSA-SHA2-128s musi mieć dokładnie 128 znaków szesnastkowych (64 bajty)."
+        )
     return bytes.fromhex(raw)
 
 
@@ -315,6 +332,7 @@ class SealResult:
     receipt_path: Optional[str]
     receipt_markdown: Optional[str]
     epistemic_mass: EpistemicMassView
+    pqc_pubkey: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -335,6 +353,7 @@ class VerifyResult:
     signer_pubkey: Optional[str]
     check_v1_ok: Optional[bool]
     check_v1_reason: Optional[str]
+    pqc_pubkey: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -383,10 +402,29 @@ class ChainAuditResult:
 
 
 class NotaryController:
-    """Thin, fail-closed controller delegating 100% of crypto & parsing to `veritas_lite>=1.1.3`."""
+    """Thin, fail-closed controller delegating 100% of crypto & parsing to `veritas_lite>=1.2.2`."""
 
     def __init__(self) -> None:
-        self.engine_version: str = require_veritas_lite_v113().__version__
+        self.engine_version: str = require_veritas_lite_v122().__version__
+
+    def pqc_backend_name(self) -> Optional[str]:
+        """Return active NIST FIPS 205 SLH-DSA-SHA2-128s backend name, or None if unavailable."""
+        from veritas_lite.pqc_core import get_pqc_backend
+
+        backend = get_pqc_backend()
+        return backend.name if backend is not None else None
+
+    def generate_pqc_keypair(self) -> Tuple[str, str]:
+        """Generate a FIPS 205 SLH-DSA-SHA2-128s keypair as `(pqc_pubkey_hex, pqc_privkey_hex)`."""
+        from veritas_lite.pqc_core import PQC_BACKEND_UNAVAILABLE, get_pqc_backend
+
+        backend = get_pqc_backend()
+        if backend is None:
+            raise RuntimeError(
+                f"{PQC_BACKEND_UNAVAILABLE}: zainstaluj opcjonalny pakiet veritas-lite[pqc] lub veritas-lite[pqc-pycryptodome]."
+            )
+        pk_bytes, sk_bytes = backend.keygen()
+        return pk_bytes.hex(), sk_bytes.hex()
 
     # ── A. Seal / Notarize (File or Directory) ────────────────────────────────
     def seal_target(
@@ -396,6 +434,7 @@ class NotaryController:
         output_dir: Optional[str] = None,
         ai_claim: str = "",
         privkey_hex: Optional[str] = None,
+        pqc_privkey_hex: Optional[str] = None,
         export_receipt: bool = False,
         overwrite: bool = False,
         cancel_event: Optional[threading.Event] = None,
@@ -412,6 +451,10 @@ class NotaryController:
         priv_bytes: Optional[bytes] = None
         if privkey_hex is not None and privkey_hex.strip():
             priv_bytes = _parse_privkey_hex(privkey_hex)
+
+        pqc_priv_bytes: Optional[bytes] = None
+        if pqc_privkey_hex is not None and pqc_privkey_hex.strip():
+            pqc_priv_bytes = _parse_pqc_privkey_hex(pqc_privkey_hex)
 
         is_dir = target.is_dir()
         manifest_path: Optional[Path] = None
@@ -451,6 +494,7 @@ class NotaryController:
             content_path=str(content_for_bundle),
             ai_claim=ai_claim or "",
             sign_privkey=priv_bytes,
+            sign_pqc_privkey=pqc_priv_bytes,
         )
         _check_cancel(cancel_event)
         write_ai_bundle(bundle, str(bundle_path))
@@ -459,6 +503,7 @@ class NotaryController:
         sigs = bundle.get("signatures") if isinstance(bundle.get("signatures"), Mapping) else {}
         sig_scheme = str(sigs.get("scheme") or ("unsigned" if not sigs.get("schnorr_hex") else "legacy"))
         signer_pub = str(sigs.get("pubkey") or "").strip().lower() or None
+        pqc_pub = str(sigs.get("pqc_pubkey") or "").strip().lower() or None
 
         receipt_md: Optional[str] = None
         receipt_out_str: Optional[str] = None
@@ -499,6 +544,7 @@ class NotaryController:
             receipt_path=receipt_out_str,
             receipt_markdown=receipt_md,
             epistemic_mass=em_view,
+            pqc_pubkey=pqc_pub,
         )
 
     # ── B. Verify / Audit (Fail-Closed Inspector) ─────────────────────────────
@@ -510,6 +556,7 @@ class NotaryController:
         require_signature: bool = True,
         require_envelope_signature: bool = True,
         require_canonical_mass: bool = True,
+        require_pqc: bool = False,
         run_check_v1: bool = False,
         cancel_event: Optional[threading.Event] = None,
     ) -> VerifyResult:
@@ -527,7 +574,7 @@ class NotaryController:
             check_ok: Optional[bool] = False if run_check_v1 else None
             check_reason: Optional[str] = None
             if run_check_v1:
-                check_ok, check_reason = check_file(str(b_path))
+                check_ok, check_reason = check_file(str(b_path), require_pqc=bool(require_pqc))
             return VerifyResult(
                 ok=False,
                 verdict="FAIL",
@@ -572,12 +619,14 @@ class NotaryController:
             require_signature=bool(require_signature),
             require_envelope_signature=bool(require_envelope_signature),
             require_canonical_mass=bool(require_canonical_mass),
+            require_pqc=bool(require_pqc),
         )
 
         warnings: List[str] = []
         sigs = bundle.get("signatures") if isinstance(bundle.get("signatures"), Mapping) else {}
         sig_scheme: Optional[str] = None
         signer_pub: Optional[str] = None
+        pqc_pub: Optional[str] = None
         if isinstance(sigs, Mapping):
             raw_scheme = str(sigs.get("scheme") or "").strip()
             has_sig_hex = bool(sigs.get("schnorr_hex"))
@@ -585,7 +634,7 @@ class NotaryController:
                 sig_scheme = "legacy-content-sha256"
                 warnings.append(
                     "OSTRZEŻENIE LEGACY: podpis obejmuje wyłącznie content_sha256 (brak schematu "
-                    f"{BUNDLE_SIG_SCHEME_V1}); pola ai_claim/identity/seal nie są objęte pełną kopertą."
+                    f"{BUNDLE_SIG_SCHEME_V1} / {BUNDLE_SIG_SCHEME_V2}); pola ai_claim/identity/seal nie są objęte pełną kopertą."
                 )
             elif raw_scheme:
                 sig_scheme = raw_scheme
@@ -593,6 +642,8 @@ class NotaryController:
                 sig_scheme = "unsigned"
             pk_val = str(sigs.get("pubkey") or "").strip().lower()
             signer_pub = pk_val or None
+            pqc_val = str(sigs.get("pqc_pubkey") or "").strip().lower()
+            pqc_pub = pqc_val or None
 
         for note in notes:
             if "legacy" in note.lower() and note not in warnings:
@@ -602,6 +653,9 @@ class NotaryController:
             ident_pk, ident_errs = resolve_identity_pubkey(bundle.get("identity"))
             if not ident_errs and ident_pk:
                 signer_pub = ident_pk
+        if pqc_pub is None and isinstance(bundle.get("identity"), Mapping):
+            ident_pqc = str(bundle.get("identity", {}).get("pqc_pubkey") or "").strip().lower()
+            pqc_pub = ident_pqc or None
 
         try:
             b_digest: Optional[str] = compute_bundle_digest(bundle)
@@ -615,7 +669,7 @@ class NotaryController:
         check_reason_val: Optional[str] = None
         if run_check_v1:
             _check_cancel(cancel_event)
-            check_ok_val, check_reason_val = check_file(str(b_path))
+            check_ok_val, check_reason_val = check_file(str(b_path), require_pqc=bool(require_pqc))
             if not check_ok_val:
                 errs = list(errs) + [f"CHECK-V1 FAIL: {check_reason_val or 'SCHEMA'}"]
 
@@ -635,6 +689,7 @@ class NotaryController:
             signer_pubkey=signer_pub,
             check_v1_ok=check_ok_val,
             check_v1_reason=check_reason_val,
+            pqc_pubkey=pqc_pub,
         )
 
     # ── D. Key Manager (Hard Domain Separation m/8374' vs m/86') ──────────────
@@ -775,6 +830,7 @@ class NotaryController:
         require_signatures: bool = True,
         require_envelope_signature: bool = True,
         require_canonical_mass: bool = True,
+        require_pqc: bool = False,
         out_path: Optional[str] = None,
         overwrite: bool = False,
         cancel_event: Optional[threading.Event] = None,
@@ -796,6 +852,7 @@ class NotaryController:
             require_signatures=bool(require_signatures),
             require_envelope_signature=bool(require_envelope_signature),
             require_canonical_mass=bool(require_canonical_mass),
+            require_pqc=bool(require_pqc),
         )
         _check_cancel(cancel_event)
 

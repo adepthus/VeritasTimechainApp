@@ -99,6 +99,8 @@ def validate_epistemic_mass_section(
     claimant_pubkeys: Optional[Sequence[str]] = None,
     bundle_digest: Optional[str] = None,
     content_sha256: Optional[str] = None,
+    claimant_pqc_pubkeys: Optional[Sequence[str]] = None,
+    require_pqc: bool = False,
 ) -> Tuple[List[str], List[str]]:
     errs, notes = _lite_validate_epistemic_mass_section(
         epistemic_mass,
@@ -109,6 +111,8 @@ def validate_epistemic_mass_section(
         claimant_pubkeys=claimant_pubkeys,
         bundle_digest=bundle_digest,
         content_sha256=content_sha256,
+        claimant_pqc_pubkeys=claimant_pqc_pubkeys,
+        require_pqc=require_pqc,
     )
     return _enrich_errs(errs), _enrich_notes(notes)
 
@@ -120,6 +124,7 @@ def verify_bundle_dict(
     require_dual_rail_final: bool = False,
     require_canonical_mass: bool = False,
     require_envelope_signature: bool = False,
+    require_pqc: bool = False,
 ) -> Tuple[List[str], List[str]]:
     """Fail-closed bundle verification delegating core checks to `veritas_lite`."""
     errs, notes = _lite_verify_bundle_dict(
@@ -128,6 +133,7 @@ def verify_bundle_dict(
         require_signature=require_signature,
         require_canonical_mass=require_canonical_mass,
         require_envelope_signature=require_envelope_signature,
+        require_pqc=require_pqc,
     )
 
     l1 = bundle.get("l1") if isinstance(bundle, dict) else None
@@ -150,7 +156,12 @@ def main(argv=None) -> int:
     p.add_argument(
         "--require-envelope-signature",
         action="store_true",
-        help="Fail unless signed with two-layer veritas/bundle-sig/v1 scheme",
+        help="Fail unless signed with two-layer veritas/bundle-sig/v1 or hybrid v2 scheme",
+    )
+    p.add_argument(
+        "--require-pqc",
+        action="store_true",
+        help="Fail unless verified with hybrid BIP-340 + SLH-DSA-SHA2-128s (veritas/bundle-sig/v2) and PQC attestations",
     )
     p.add_argument(
         "--require-dual-rail-final",
@@ -176,6 +187,7 @@ def main(argv=None) -> int:
         require_dual_rail_final=args.require_dual_rail_final,
         require_canonical_mass=args.require_canonical_mass,
         require_envelope_signature=args.require_envelope_signature,
+        require_pqc=args.require_pqc,
     )
     em_status = classify_epistemic_mass(bundle)
     if errs:

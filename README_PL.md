@@ -22,7 +22,7 @@ Zamiast wychowywać agenta, przybija jego krok do zewnętrznej, nieodwracalnej s
 
 Poniżej jest opis techniczny programu (`v21.6.0`). Twarz protokołu: [README.md](README.md). Filozofia: [PHILOSOPHY.md](PHILOSOPHY.md).
 
-[![Python](https://img.shields.io/badge/Python-3.8%20%7C%203.12%20x64-blue.svg?style=flat-square&logo=python)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-3.10--3.13%20x64-blue.svg?style=flat-square&logo=python)](https://www.python.org/)
 [![Rust](https://img.shields.io/badge/Rust-PyO3%20%7C%20Maturin-red.svg?style=flat-square&logo=rust)](crates/veritas_core/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20%7C%20Linux%20%7C%20macOS-blueviolet.svg?style=flat-square)](ARCHITECTURE.md)
 [![Bitcoin](https://img.shields.io/badge/Bitcoin-Taproot%20%7C%20BIP--86%20%7C%20BIP--340-orange.svg?style=flat-square&logo=bitcoin)](https://github.com/bitcoin/bips/blob/master/bip-0086.mediawiki)
@@ -32,7 +32,7 @@ Poniżej jest opis techniczny programu (`v21.6.0`). Twarz protokołu: [README.md
 [![AirGap](https://img.shields.io/badge/AirGap-QR%20wieloklatkowy-cyan.svg?style=flat-square)](ARCHITECTURE.md)
 [![Protocol](https://img.shields.io/badge/Suite-v21.6.0%20%7C%20ASMP%20L3-cyan.svg?style=flat-square)](https://veritas-protocol.network)
 [![Security](https://img.shields.io/badge/Security-AES--256--GCM%20%7C%20Windows%20ACL-green.svg?style=flat-square)](SECURITY.md)
-[![Renderer](https://img.shields.io/badge/Renderer-256%20Shaders%20%7C%20OpenGL%2060%20FPS-brightgreen.svg?style=flat-square)](ARCHITECTURE.md)
+[![Renderer](https://img.shields.io/badge/Renderer-70%20Curated%20Shaders%20%7C%20OpenGL%2060%20FPS-brightgreen.svg?style=flat-square)](ARCHITECTURE.md)
 [![Tests](https://img.shields.io/badge/Tests-pytest%20offscreen-lightgrey.svg?style=flat-square)](conftest.py)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg?style=flat-square)](LICENSE)
 
@@ -43,7 +43,7 @@ Poniżej jest opis techniczny programu (`v21.6.0`). Twarz protokołu: [README.md
 
 Blok 943130 (`00000000000000000001696e6a88738ef7a1a32d2afeba11d54d2b2e3f683028`) jest nagłówkiem na mempool.space z czasem 2026-03-31 20:07:11 UTC. Wykopała go pula. Nagłówek jest horyzontem czasu: ta wysokość, ten hash, ten czas. Transakcja `OP_RETURN` jest osobnym aktem i wiąże konkretny `seal_id` z wejściem, które weszło do bloku. To drzewo nie wiąże seal `0x768dbecebe5c` z transakcją w tym bloku. Sprawdzanie aktualizacji nie woła GitHuba, dopóki nie ma Release.
 
-Aplikacja desktopowa kontynuuje linię wydań `v21.x`, delegując kryptograficzną weryfikację Warstwy 1 do [`veritas-lite`](https://github.com/adepthus/veritas-lite) (`v1.x`) przy zachowaniu stałej protokołu `VERITAS_PROTOCOL_VERSION = "v10.3"` (ASMP L3). Opcjonalny warsztat wizualny OpenGL i wygaszacz ekranu pozostają całkowicie oddzielone od fail-closed rdzenia notariusza.
+Aplikacja desktopowa kontynuuje linię wydań `v21.x`, delegując kryptograficzną weryfikację Warstwy 1 do [`veritas-lite >= 1.2.2`](https://github.com/adepthus/veritas-lite) (w tym opcjonalny hybrydowy tryb post-kwantowy FIPS 205 `veritas/bundle-sig/v2` oraz `VERITAS-STREAM-V1`) przy zachowaniu stałej protokołu `VERITAS_PROTOCOL_VERSION = "v10.3"` (ASMP L3). Opcjonalny warsztat wizualny OpenGL i wygaszacz ekranu pozostają całkowicie oddzielone od fail-closed rdzenia notariusza.
 
 **Twarz protokołu:** [README.md](README.md). Architektura: [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -102,7 +102,7 @@ Publiczne mempoole są telemetrią pomocniczą. Własny węzeł jest pełniejszy
 
 Aplikacja jest biurkiem przy szynie zobowiązań Bitcoina. Dowód i zapis wykonanej pracy są definicją tej pracy. Związanie tej jednoczesności jest Proof-of-Work i jest termodynamiką. Koszt przepisania jest skutkiem tego faktu.
 
-Pakiet konsoliduje **3 warstwy zakotwiczania kryptograficznego (L1 Taproot, L2 OpenTimestamps / RFC 3161, L3 Veritas ASMP)** oraz **wielomodowy silnik tożsamości suwerennej (BIP-47 PayNym, Nostr NIP-01/05, Taproot Fidelity Bonds, 2-of-3 Multisig)** wyprowadzany deterministycznie z jednego nadrzędnego ziarna BIP-39. Interfejs graficzny wyposażony jest w 256 presetów shaderów GLSL z płynną regulacją rozdzielczości GFX (100%, 75%, 50%, 35%, Auto) umożliwiającą stabilną pracę na dowolnej klasy sprzęcie.
+Pakiet konsoliduje **3 warstwy zakotwiczania kryptograficznego (L1 Taproot, L2 OpenTimestamps / RFC 3161, L3 Veritas ASMP)** oraz **wielomodowy silnik tożsamości suwerennej (BIP-47 PayNym, Nostr NIP-01/05, Taproot Fidelity Bonds, 2-of-3 Multisig)** wyprowadzany deterministycznie z jednego nadrzędnego ziarna BIP-39. Interfejs graficzny wyposażony jest w 70 wyselekcjonowanych presetów shaderów GLSL z płynną regulacją rozdzielczości GFX (100%, 75%, 50%, 35%, Auto) umożliwiającą stabilną pracę na dowolnej klasy sprzęcie.
 
 ```
                      ┌─────────────────────────────────────────────────────────┐

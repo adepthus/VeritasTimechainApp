@@ -70,3 +70,59 @@ def test_missing_args():
     assert proc.returncode == 2
     assert proc.stdout == b""
     assert proc.stderr == b"USAGE\n"
+
+
+def test_unknown_flag_returns_usage():
+    proc = _run(["--unknown-flag", str(GOLDEN)])
+    assert proc.returncode == 2
+    assert proc.stdout == b""
+    assert proc.stderr == b"USAGE\n"
+
+
+def test_require_pqc_rejects_v1_golden_fail_closed():
+    proc = _run(["--require-pqc", str(GOLDEN)])
+    assert proc.returncode == 1
+    assert proc.stdout == b"niezgodne\n"
+    assert proc.stderr == b"PQC_REQUIRED_DOWNGRADE_REJECTED\n"
+
+
+def test_require_pqc_accepts_hybrid_v2_bundle_when_backend_available(tmp_path):
+    from veritas_lite.crypto_core import generate_signing_keypair
+    from veritas_lite.pqc_core import get_pqc_backend
+    from veritas_desktop.ai.veritas_ai_bundle import BUNDLE_SIG_SCHEME_V2, build_ai_bundle, write_ai_bundle
+    from veritas_desktop.ai.veritas_ai_verify import verify_bundle_dict
+
+    backend = get_pqc_backend()
+    if backend is None:
+        import pytest
+        pytest.skip("Optional PQC backend not installed")
+
+    kp = generate_signing_keypair()
+    _pqc_pk, pqc_sk = backend.keygen()
+    content_text = "Veritas Desktop v1.2.2 hybrid PQC bundle\n"
+    bundle = build_ai_bundle(
+        content_bytes=content_text.encode("utf-8"),
+        ai_claim="Desktop hybrid BIP-340 + SLH-DSA-SHA2-128s check",
+        sign_privkey=bytes.fromhex(kp["privkey_hex"]),
+        sign_pqc_privkey=pqc_sk,
+    )
+    assert bundle["signatures"]["scheme"] == BUNDLE_SIG_SCHEME_V2
+
+    errs, _notes = verify_bundle_dict(
+        bundle,
+        require_signature=True,
+        require_envelope_signature=True,
+        require_canonical_mass=True,
+        require_pqc=True,
+    )
+    assert errs == []
+
+    # CHECK-V1 self-contained profile carries inline content_utf8
+    bundle["profile"] = "CHECK-V1"
+    bundle["content_utf8"] = content_text
+    bundle_path = tmp_path / "hybrid_v2.bundle.json"
+    write_ai_bundle(bundle, str(bundle_path))
+    proc = _run(["--require-pqc", str(bundle_path)])
+    assert proc.returncode == 0
+    assert proc.stdout == b"zgodne\n"
+    assert proc.stderr == b""

@@ -14,7 +14,7 @@ from .widget import run_notary_widget
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="veritas-notary",
-        description="Veritas Notary Widget — cienkie, fail-closed GUI nad veritas-lite>=1.1.3",
+        description="Veritas Notary Widget — cienkie, fail-closed GUI nad veritas-lite>=1.2.2",
     )
     parser.add_argument("path", nargs="?", default=None, help="Opcjonalna ścieżka pliku/katalogu do wczytania")
     parser.add_argument(

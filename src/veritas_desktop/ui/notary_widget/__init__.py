@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Veritas Notary Widget — thin, responsive, fail-closed GUI over `veritas-lite>=1.1.3,<2.0.0`.
+"""Veritas Notary Widget — thin, responsive, fail-closed GUI over `veritas-lite>=1.2.2,<2.0.0`.
 
 License: Apache-2.0 (see LICENSE and NOTICE).
 
@@ -25,6 +25,7 @@ from .controller import (
     VerifiabilityView,
     VerifyResult,
     require_veritas_lite_v113,
+    require_veritas_lite_v122,
 )
 
 __all__ = [
@@ -43,6 +44,7 @@ __all__ = [
     "VerifiabilityView",
     "VerifyResult",
     "require_veritas_lite_v113",
+    "require_veritas_lite_v122",
     "run_notary_widget",
 ]
 

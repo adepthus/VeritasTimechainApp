@@ -2047,7 +2047,7 @@ class TimechainWidgetQt(QMainWindow):
         action_notary_desk.triggered.connect(lambda: self.open_notary_desk())
         menu.addAction(action_notary_desk)
 
-        action_notary_widget = QAction("Veritas Notary Widget (v1.1.3)...", self)
+        action_notary_widget = QAction(f"Veritas Notary Widget (v{_cube_lite_version()})...", self)
         action_notary_widget.triggered.connect(lambda: self.open_notary_widget())
         menu.addAction(action_notary_widget)
 
@@ -4346,7 +4346,7 @@ class TimechainWidgetQt(QMainWindow):
             logging.error(f"[Notary Desk] Błąd otwierania biurka notariusza: {e}")
 
     def open_notary_widget(self, initial_path=None, compact: bool = False):
-        """Otwiera cienki, fail-closed widget Veritas Notary oparty na veritas-lite>=1.1.3."""
+        """Otwiera cienki, fail-closed widget Veritas Notary oparty na veritas-lite>=1.2.2."""
         try:
             from notary_widget.widget import NotaryWidget
             if not hasattr(self, "notary_widget_window") or self.notary_widget_window is None:
@@ -5330,7 +5330,7 @@ def _cube_lite_version() -> str:
             return ver
     except Exception:
         pass
-    return "1.1.3"
+    return "1.2.2"
 
 
 def _cube_hud_usd(value, decimals: int = 2) -> str:

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Veritas Notary Widget — compact Dropzone + 5-tab fail-closed GUI over `veritas-lite>=1.1.3`.
+"""Veritas Notary Widget — compact Dropzone + 5-tab fail-closed GUI over `veritas-lite>=1.2.2`.
 
 License: Apache-2.0 (see LICENSE and NOTICE).
 
@@ -394,13 +394,15 @@ class NotaryWidget(QWidget):
         pol_row = QHBoxLayout()
         self.chk_req_sig = QCheckBox("Require signature", page)
         self.chk_req_sig.setChecked(True)
-        self.chk_req_env = QCheckBox("Require full-envelope (veritas/bundle-sig/v1)", page)
+        self.chk_req_env = QCheckBox("Require full-envelope (v1/v2)", page)
         self.chk_req_env.setChecked(True)
         self.chk_req_canon = QCheckBox("Require canonical M_E", page)
         self.chk_req_canon.setChecked(True)
+        self.chk_req_pqc = QCheckBox("Require PQC (v2 SLH-DSA)", page)
+        self.chk_req_pqc.setChecked(False)
         self.chk_check_v1 = QCheckBox("Offline CHECK-V1", page)
         self.chk_check_v1.setChecked(False)
-        for chk in (self.chk_req_sig, self.chk_req_env, self.chk_req_canon, self.chk_check_v1):
+        for chk in (self.chk_req_sig, self.chk_req_env, self.chk_req_canon, self.chk_req_pqc, self.chk_check_v1):
             pol_row.addWidget(chk)
         pol_row.addStretch(1)
         self.btn_run_verify = QPushButton("Weryfikuj (Fail-Closed)", page)
@@ -923,6 +925,8 @@ class NotaryWidget(QWidget):
             f"signature_scheme: {res.signature_scheme}",
             f"signer_pubkey   : {res.signer_pubkey or 'unsigned'}",
         ]
+        if res.pqc_pubkey:
+            lines.append(f"pqc_pubkey      : {res.pqc_pubkey}")
         if res.is_directory:
             lines.extend(
                 [
@@ -971,6 +975,7 @@ class NotaryWidget(QWidget):
                 "require_signature": self.chk_req_sig.isChecked(),
                 "require_envelope_signature": self.chk_req_env.isChecked(),
                 "require_canonical_mass": self.chk_req_canon.isChecked(),
+                "require_pqc": self.chk_req_pqc.isChecked(),
                 "run_check_v1": self.chk_check_v1.isChecked(),
             },
             on_success=self._render_verify_result,
@@ -993,6 +998,8 @@ class NotaryWidget(QWidget):
             f"sig_scheme={res.signature_scheme or 'brak'}",
             f"signer={(res.signer_pubkey[:16] + '...') if res.signer_pubkey else 'brak'}",
         ]
+        if res.pqc_pubkey:
+            meta.append(f"pqc={res.pqc_pubkey[:16]}...")
         if res.check_v1_ok is not None:
             meta.append(
                 f"CHECK-V1={'OK' if res.check_v1_ok else f'FAIL ({res.check_v1_reason})'}"

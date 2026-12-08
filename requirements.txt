@@ -4,7 +4,7 @@
 
 # --- LAYER 1 HEADLESS CORE (SINGLE SOURCE OF TRUTH) ---
 # Dev local editable override: pip install -e ../veritas-lite-clean
-veritas-lite>=1.1.3,<2.0.0
+veritas-lite>=1.2.2,<2.0.0
 
 # --- CORE MANDATORY DEPENDENCIES ---
 # Required for core image and watermark processing
@@ -70,7 +70,7 @@ hwi>=2.3.0
 websocket-client>=1.4.0
 
 # --- SHADERS & NETWORK SOVEREIGNTY ---
-# Required for 128 Raymarching GLSL Shader Presets
+# Required for 70 Curated Raymarching GLSL Shader Presets
 PyOpenGL>=3.1.5
 # SOCKS5 proxy support for Tor Engine (127.0.0.1:9050)
 PySocks>=1.7.1

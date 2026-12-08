@@ -1078,14 +1078,15 @@ def test_p0_11_packaging_manifest_spec_and_scripts():
     assert proj["license"] == {"text": "Apache-2.0"}
 
     deps = proj["dependencies"]
-    assert any(d.lower().startswith("veritas-lite>=1.1.3") for d in deps), (
-        "Single Source of Truth: veritas-lite>=1.1.3,<2.0.0 must be pinned in pyproject dependencies"
+    assert any(d.lower().startswith("veritas-lite>=1.2.2") for d in deps), (
+        "Single Source of Truth: veritas-lite>=1.2.2,<2.0.0 must be pinned in pyproject dependencies"
     )
     for req_pkg in ("pikepdf", "reportlab", "opentimestamps", "keyring"):
         assert any(d.lower().startswith(req_pkg) for d in deps), f"Missing {req_pkg} in pyproject dependencies"
 
     opt_deps = proj["optional-dependencies"]
-    assert any(d.lower().startswith("veritas-lite>=1.1.3") for d in opt_deps.get("lite", []))
+    assert any(d.lower().startswith("veritas-lite>=1.2.2") for d in opt_deps.get("lite", []))
+    assert any(d.lower().startswith("veritas-lite[pqc]>=1.2.2") for d in opt_deps.get("pqc", []))
     assert not any(d.lower().startswith("simpleaudio") for d in opt_deps.get("full", []))
 
     # requirements.txt: pinned veritas-lite active; no simpleaudio or tkinterdnd2
@@ -1094,8 +1095,8 @@ def test_p0_11_packaging_manifest_spec_and_scripts():
         for ln in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
         if ln.strip() and not ln.strip().startswith("#")
     ]
-    assert any(ln.lower().startswith("veritas-lite>=1.1.3") for ln in req_lines), (
-        "Single Source of Truth: veritas-lite>=1.1.3,<2.0.0 must be active in requirements.txt"
+    assert any(ln.lower().startswith("veritas-lite>=1.2.2") for ln in req_lines), (
+        "Single Source of Truth: veritas-lite>=1.2.2,<2.0.0 must be active in requirements.txt"
     )
     for banned in ("simpleaudio", "tkinterdnd2"):
         assert not any(ln.lower().startswith(banned) for ln in req_lines), (
@@ -1104,7 +1105,7 @@ def test_p0_11_packaging_manifest_spec_and_scripts():
 
     # requirements-core.txt includes veritas-lite and Notary Desk essentials
     core_text = (ROOT / "requirements-core.txt").read_text(encoding="utf-8").lower()
-    for pkg in ("veritas-lite>=1.1.3", "pikepdf", "reportlab", "opentimestamps", "keyring"):
+    for pkg in ("veritas-lite>=1.2.2", "pikepdf", "reportlab", "opentimestamps", "keyring"):
         assert pkg in core_text, f"P0.11: {pkg} missing from requirements-core.txt"
 
     # timechain.spec: NOTICE in datas + veritas_lite + required hiddenimports + single veritas_core binary logic
@@ -1112,6 +1113,9 @@ def test_p0_11_packaging_manifest_spec_and_scripts():
     assert '"NOTICE"' in spec_text and '"LICENSE"' in spec_text
     for mod in (
         "veritas_lite",
+        "veritas_lite.pqc_core",
+        "veritas_lite.stream",
+        "veritas_lite._stream_merkle",
         "veritas_lite.extensions",
         "veritas_desktop.ai.veritas_ai_receipt",
         "veritas_desktop.ai.veritas_check",
