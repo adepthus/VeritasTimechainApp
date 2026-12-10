@@ -642,18 +642,253 @@ class ShaderOpenGLWidget(QOpenGLWidget):
             return p
         return None
 
+    def _collect_stamp_telemetry(self) -> dict:
+        """Collect live dual-chain telemetry from the main window or Lab net_data."""
+        data = {
+            "price": 0.0,
+            "price_xtb": 0.0,
+            "sats_per_usd": 0,
+            "txs": 0,
+            "fee": 0.0,
+            "fee_estimate_ok": True,
+            "weight": 0.0,
+            "blockheight": 0,
+            "blockheight_b": 0,
+            "blockhash": "",
+            "blockhash_b": "",
+            "seal_id": "",
+            "current_glyph": "",
+            "swatch_str": "",
+            "watermark_lines": [],
+        }
+
+        main_win = self._get_main_window()
+        if main_win is not None:
+            try:
+                data["blockheight"] = int(getattr(main_win, "blockheight", 0) or 0)
+            except (TypeError, ValueError):
+                data["blockheight"] = 0
+            try:
+                data["blockheight_b"] = int(getattr(main_win, "blockheight_b", 0) or 0)
+            except (TypeError, ValueError):
+                data["blockheight_b"] = 0
+            data["blockhash"] = str(getattr(main_win, "blockhash", "") or "").strip()
+            data["blockhash_b"] = str(getattr(main_win, "blockhash_b", "") or "").strip()
+            data["seal_id"] = str(getattr(main_win, "seal_id", "") or "").strip()
+            data["current_glyph"] = str(getattr(main_win, "current_glyph", "") or "").strip()
+            if hasattr(main_win, "_get_swatch_time"):
+                try:
+                    data["swatch_str"] = str(main_win._get_swatch_time() or "").strip()
+                except (RuntimeError, ValueError, TypeError, AttributeError) as err:
+                    logging.debug("Unable to read swatch time from main window: %s", err)
+            if hasattr(main_win, "render_watermark_text"):
+                try:
+                    w_raw = main_win.render_watermark_text()
+                    if w_raw:
+                        data["watermark_lines"] = [line.strip() for line in str(w_raw).splitlines() if line.strip()]
+                except (RuntimeError, ValueError, TypeError, AttributeError) as err:
+                    logging.debug("Unable to render watermark lines from main window: %s", err)
+
+            py_data = getattr(main_win, "pyblock_data", None)
+            if isinstance(py_data, dict):
+                try:
+                    data["price"] = float(py_data.get("price_usd_core") or py_data.get("price_usd") or 0.0)
+                except (TypeError, ValueError):
+                    data["price"] = 0.0
+                try:
+                    data["price_xtb"] = float(py_data.get("price_usd_xtb") or 0.0)
+                except (TypeError, ValueError):
+                    data["price_xtb"] = 0.0
+                try:
+                    sats_raw = int(py_data.get("sats_per_usd_core") or py_data.get("sats_per_usd") or 0)
+                except (TypeError, ValueError):
+                    sats_raw = 0
+                if sats_raw > 0:
+                    data["sats_per_usd"] = sats_raw
+                elif data["price"] > 0.0:
+                    data["sats_per_usd"] = int(100_000_000 / data["price"])
+                try:
+                    data["txs"] = int(py_data.get("mempool_tx_count") or 0)
+                except (TypeError, ValueError):
+                    data["txs"] = 0
+                data["fee_estimate_ok"] = py_data.get("fee_estimate_ok", True) is not False
+                if data["fee_estimate_ok"]:
+                    try:
+                        data["fee"] = float(py_data.get("fee_fastest") or 0.0)
+                    except (TypeError, ValueError):
+                        data["fee"] = 0.0
+                try:
+                    data["weight"] = float(py_data.get("mempool_vsize_mb") or 0.0)
+                except (TypeError, ValueError):
+                    data["weight"] = 0.0
+
+        # Fall back to Shader Lab / Screensaver net_data only when live pyblock_data is absent
+        has_live_pyblock = isinstance(getattr(main_win, "pyblock_data", None), dict) if main_win is not None else False
+        net_data = None
+        if self.parent_dialog and hasattr(self.parent_dialog, "net_data"):
+            net_data = self.parent_dialog.net_data
+        elif main_win is not None and hasattr(main_win, "net_data"):
+            net_data = main_win.net_data
+        if isinstance(net_data, dict) and not has_live_pyblock:
+            try:
+                data["price"] = float(net_data.get("price") or 0.0)
+            except (TypeError, ValueError):
+                data["price"] = 0.0
+            try:
+                data["price_xtb"] = float(net_data.get("price_xtb") or 0.0)
+            except (TypeError, ValueError):
+                data["price_xtb"] = 0.0
+            try:
+                sats_raw = int(net_data.get("sats_per_usd") or 0)
+            except (TypeError, ValueError):
+                sats_raw = 0
+            if sats_raw > 0:
+                data["sats_per_usd"] = sats_raw
+            elif data["price"] > 0.0:
+                data["sats_per_usd"] = int(100_000_000 / data["price"])
+            try:
+                data["txs"] = int(net_data.get("txs") or 0)
+            except (TypeError, ValueError):
+                data["txs"] = 0
+            try:
+                data["fee"] = float(net_data.get("fee") or 0.0)
+            except (TypeError, ValueError):
+                data["fee"] = 0.0
+            try:
+                data["weight"] = float(net_data.get("weight") or 0.0)
+            except (TypeError, ValueError):
+                data["weight"] = 0.0
+            if data["blockheight"] <= 0:
+                try:
+                    data["blockheight"] = int(net_data.get("blockheight") or 0)
+                except (TypeError, ValueError):
+                    data["blockheight"] = 0
+            if data["blockheight_b"] <= 0:
+                try:
+                    data["blockheight_b"] = int(net_data.get("blockheight_b") or 0)
+                except (TypeError, ValueError):
+                    data["blockheight_b"] = 0
+            if not data["blockhash"]:
+                data["blockhash"] = str(net_data.get("hash", "") or "").strip()
+            if not data["blockhash_b"]:
+                data["blockhash_b"] = str(net_data.get("hash_b", "") or "").strip()
+            if not data["seal_id"]:
+                data["seal_id"] = str(net_data.get("seal_id", "") or "").strip()
+            if not data["current_glyph"]:
+                data["current_glyph"] = str(net_data.get("glyph", "") or "").strip()
+
+        self._last_stamp_telemetry = data
+        return data
+
+    def _build_stamp_lines(self, data: dict, now_utc) -> tuple:
+        """Build deterministic stamp subtitle and telemetry lines without stale placeholders."""
+        bh_a = int(data.get("blockheight", 0) or 0)
+        bh_b = int(data.get("blockheight_b", 0) or 0)
+        swatch_disp = str(data.get("swatch_str", "") or "").strip() or "—"
+        now_time_str = now_utc.strftime("%Y-%m-%d %H:%M:%S UTC")
+
+        if bh_b > 0 and bh_a > 0:
+            subtitle = f"BTC #{bh_b:,} • XTB #{bh_a:,} • {swatch_disp} • {now_time_str}"
+        elif bh_b > 0:
+            subtitle = f"BTC #{bh_b:,} • {swatch_disp} • {now_time_str}"
+        elif bh_a > 0:
+            subtitle = f"XTB #{bh_a:,} • {swatch_disp} • {now_time_str}"
+        else:
+            subtitle = f"SYNCING • {swatch_disp} • {now_time_str}"
+
+        seal_raw = str(data.get("seal_id", "") or "").strip()
+        seal_short = seal_raw[:18] if seal_raw else "—"
+
+        hash_src = str(data.get("blockhash_b", "") or "").strip() or str(data.get("blockhash", "") or "").strip()
+        if len(hash_src) >= 20:
+            hash_short = f"{hash_src[:12]}...{hash_src[-8:]}"
+        else:
+            hash_short = hash_src or "—"
+
+        price = float(data.get("price", 0.0) or 0.0)
+        sats = int(data.get("sats_per_usd", 0) or 0)
+        price_xtb = float(data.get("price_xtb", 0.0) or 0.0)
+        if price_xtb > 0.0:
+            if price > 0.0:
+                price_line = f"PRICE:    ${price:,.0f} ({sats:,} s/$) • XTB ${price_xtb:,.2f}"
+            else:
+                price_line = f"PRICE:    — • XTB ${price_xtb:,.2f}"
+        elif price > 0.0:
+            price_line = f"PRICE:    ${price:,.0f} USD ({sats:,} SATS/$)"
+        else:
+            price_line = "PRICE:    —"
+
+        txs = int(data.get("txs", 0) or 0)
+        fee = float(data.get("fee", 0.0) or 0.0)
+        fee_ok = bool(data.get("fee_estimate_ok", True))
+        if txs > 0:
+            fee_str = f"{fee:.1f} sat/vB" if (fee_ok and fee > 0.0) else "— sat/vB"
+            mempool_str = f"{txs:,} TXS • {fee_str}"
+        elif fee_ok and fee > 0.0:
+            mempool_str = f"— • {fee:.1f} sat/vB"
+        else:
+            mempool_str = "—"
+
+        if bh_b > 0 and bh_a > 0:
+            anchor_str = f"DUAL L1: BTC #{bh_b:,} | XTB #{bh_a:,}"
+        elif bh_b > 0:
+            anchor_str = f"BTC L1 (SHA-256d) #{bh_b:,}"
+        elif bh_a > 0:
+            anchor_str = f"XTB L1 (Blake2b) #{bh_a:,}"
+        else:
+            anchor_str = "L1 SYNCING"
+
+        items = [
+            f"SEAL:     {seal_short}",
+            f"HASH:     {hash_short}",
+            price_line,
+            f"MEMPOOL:  {mempool_str}",
+            f"TIME:     {swatch_disp} ({now_utc.strftime('%H:%M:%S UTC')})",
+            f"ANCHOR:   {anchor_str}",
+        ]
+
+        watermark_lines = list(data.get("watermark_lines") or [])
+        if len(watermark_lines) >= 2:
+            items[0] = f"STAMP L1: {watermark_lines[0][:32]}"
+            items[1] = f"STAMP L2: {watermark_lines[1][:32]}"
+            if len(watermark_lines) >= 3:
+                items[5] = f"STAMP L3: {watermark_lines[2][:32]}"
+
+        return subtitle, items
+
+    def _compute_stamp_signature(self) -> tuple:
+        """Compute full cache invalidation signature for the 3D cube face texture."""
+        data = self._collect_stamp_telemetry()
+        return (
+            data["blockheight"],
+            data["blockheight_b"],
+            data["blockhash"],
+            data["blockhash_b"],
+            data["swatch_str"],
+            data["current_glyph"],
+            data["seal_id"],
+            round(data["price"], 1),
+            round(data["price_xtb"], 2),
+            data["txs"],
+            round(data["fee"], 2),
+            int(self.time),
+            self.get_setting("font_color", "Neon Motywu"),
+            self.get_setting("font_bold", True),
+            self.get_setting("font_italic", False),
+        )
+
     def update_stamp_texture(self):
-        """Dynamicznie generuje teksturę stempla Veritas Timechain Stamp w czasie rzeczywistym."""
+        """Render live dual-chain Veritas Timechain Stamp texture for cube faces."""
         from PyQt5.QtGui import QImage, QPainter, QPen, QFont, QColor, QBrush, QLinearGradient
         from PyQt5.QtCore import Qt, QRectF
         import datetime
 
         main_win = self._get_main_window()
 
-        # 1. Pobieranie neonu i kolorystyki motywu
+        # 1. Resolve neon theme palette
         c_neon = QColor(0, 212, 255)
         c_accent = QColor(245, 166, 35)
-        
+
         if main_win and hasattr(main_win, "get_theme_palette"):
             pal = main_win.get_theme_palette()
             c_neon = pal["c_neon"]
@@ -686,53 +921,18 @@ class ShaderOpenGLWidget(QOpenGLWidget):
         else:
             font_color = c_neon
 
-        # 2. Pobieranie danych łańcucha Bitcoin i czasu Swatch
-        price = 0.0
-        txs = 145000.0
-        fee = 28.0
-        blockheight = 0
-        seal_id = "0x7048e01cc73566b7"
-        blockhash = "00000000000000000001a2b3c4d5e6f7"
-        current_glyph = "🔱"
-        swatch_str = "@560"
-        sats_per_dollar = 1018
-        watermark_lines = []
-
-        if main_win:
-            blockheight = getattr(main_win, "blockheight", blockheight)
-            seal_id = getattr(main_win, "seal_id", seal_id)
-            blockhash = getattr(main_win, "blockhash", blockhash)
-            current_glyph = getattr(main_win, "current_glyph", current_glyph)
-            if hasattr(main_win, "_get_swatch_time"):
-                swatch_str = main_win._get_swatch_time()
-            if hasattr(main_win, "render_watermark_text"):
-                try:
-                    w_raw = main_win.render_watermark_text()
-                    if w_raw:
-                        watermark_lines = [l.strip() for l in w_raw.split("\n") if l.strip()]
-                except Exception:
-                    pass
-            py_data = getattr(main_win, "pyblock_data", None)
-            if py_data:
-                price = py_data.get("price_usd", price)
-                txs = py_data.get("mempool_tx_count", txs)
-                fee = py_data.get("fee_fastest", fee)
-                sats_per_dollar = py_data.get("sats_per_dollar", int(100000000 / max(price, 1)))
-        elif self.parent_dialog and hasattr(self.parent_dialog, "net_data"):
-            price = self.parent_dialog.net_data.get("price", price)
-            txs = self.parent_dialog.net_data.get("txs", txs)
-            fee = self.parent_dialog.net_data.get("fee", fee)
-            blockheight = self.parent_dialog.net_data.get("blockheight", blockheight)
-            seal_id = self.parent_dialog.net_data.get("seal_id", seal_id)
-            blockhash = self.parent_dialog.net_data.get("hash", blockhash)
-
+        # 2. Collect canonical live telemetry (zero stale placeholder fallbacks)
+        data = self._collect_stamp_telemetry()
+        current_glyph = data["current_glyph"] or "◈"
         now_utc = datetime.datetime.now(datetime.timezone.utc)
-        now_time_str = now_utc.strftime("%Y-%m-%d %H:%M:%S UTC")
+        subtitle_str, items = self._build_stamp_lines(data, now_utc)
+        self._last_stamp_subtitle = subtitle_str
+        self._last_stamp_items = list(items)
 
         font_bold = self.get_setting("font_bold", True)
         font_italic = self.get_setting("font_italic", False)
 
-        # 3. Rysowanie tekstury 512x512
+        # 3. Draw 512x512 face texture
         img = QImage(512, 512, QImage.Format_ARGB32_Premultiplied)
         img.fill(Qt.transparent)
 
@@ -741,24 +941,24 @@ class ShaderOpenGLWidget(QOpenGLWidget):
             painter.setRenderHint(QPainter.Antialiasing)
             painter.setRenderHint(QPainter.TextAntialiasing)
 
-            # Subtelne ciemne tło panelu
+            # Subtle dark panel backdrop
             bg_brush = QBrush(QColor(10, 14, 22, 220))
             painter.setBrush(bg_brush)
             painter.setPen(Qt.NoPen)
             painter.drawRoundedRect(QRectF(15, 15, 482, 482), 24, 24)
 
-            # Zewnętrzna ramka z podświetleniem neonowym
+            # Neon outer border
             pen_outer = QPen(font_color, 4)
             painter.setPen(pen_outer)
             painter.setBrush(Qt.NoBrush)
             painter.drawRoundedRect(QRectF(18, 18, 476, 476), 22, 22)
 
-            # Wewnętrzna cienka ramka
+            # Thin inner frame
             pen_inner = QPen(QColor(font_color.red(), font_color.green(), font_color.blue(), 120), 1.5)
             painter.setPen(pen_inner)
             painter.drawRect(QRectF(32, 32, 448, 448))
 
-            # Rysowanie Węzła Celtyckiego (celtic_knot.png) jako tła sakralnej geometrii
+            # Celtic knot background geometry
             try:
                 if not hasattr(ShaderOpenGLWidget, "_cached_celtic_pix"):
                     celtic_path = get_asset_path("celtic_knot.png")
@@ -774,25 +974,25 @@ class ShaderOpenGLWidget(QOpenGLWidget):
             except Exception as e_celtic:
                 logging.debug(f"Nie udało się wyrenderować węzła celtyckiego na teksturze: {e_celtic}")
 
-            # Celowniki narożne i znaczniki techniczne
+            # Corner reticles
             painter.drawLine(8, 256, 28, 256)
             painter.drawLine(484, 256, 504, 256)
             painter.drawLine(256, 8, 256, 28)
             painter.drawLine(256, 484, 256, 504)
 
-            # Nagłówek stempla z aktywnym glifem
+            # Header title with active glyph
             font_title = create_font("Consolas", 15, bold=True)
             painter.setFont(font_title)
             painter.setPen(font_color)
             painter.drawText(QRectF(40, 42, 432, 30), Qt.AlignCenter, f"{current_glyph} VERITAS TIMECHAIN STAMP")
 
-            # Podnagłówek z czasem Swatch i blokiem
-            font_sub = create_font("Consolas", 10)
+            # Subtitle with dual-chain heights and Swatch time
+            font_sub = create_font("Consolas", 9.5)
             painter.setFont(font_sub)
             painter.setPen(c_accent)
-            painter.drawText(QRectF(40, 72, 432, 22), Qt.AlignCenter, f"BLOCK #{blockheight:,} • {swatch_str} • {now_time_str}")
+            painter.drawText(QRectF(36, 72, 440, 22), Qt.AlignCenter, subtitle_str)
 
-            # Linia podziału z gradientem neonowym
+            # Neon divider
             grad = QLinearGradient(40, 98, 472, 98)
             grad.setColorAt(0.0, QColor(font_color.red(), font_color.green(), font_color.blue(), 40))
             grad.setColorAt(0.5, font_color)
@@ -800,36 +1000,17 @@ class ShaderOpenGLWidget(QOpenGLWidget):
             painter.setPen(QPen(grad, 1.8))
             painter.drawLine(45, 98, 467, 98)
 
-            # Wiersze telemetrii w czasie rzeczywistym
-            font_item = create_font("Consolas", 11, bold=font_bold, italic=font_italic)
+            # Real-time telemetry rows
+            font_item = create_font("Consolas", 10.5, bold=font_bold, italic=font_italic)
             painter.setFont(font_item)
             painter.setPen(font_color)
-
-            hash_short = f"{blockhash[:12]}...{blockhash[-8:]}" if len(blockhash) >= 20 else blockhash
-            seal_short = seal_id[:18] if seal_id else "0x7048e01cc73566b7"
-
-            items = [
-                f"SEAL:     {seal_short}",
-                f"HASH:     {hash_short}",
-                f"PRICE:    ${price:,.0f} USD ({sats_per_dollar:,} SATS/$)",
-                f"MEMPOOL:  {int(txs):,} TXS • {fee:.1f} sat/vB",
-                f"TIME:     {swatch_str} ({now_utc.strftime('%H:%M:%S UTC')})",
-                f"ANCHOR:   BITCOIN L1 PROOF-OF-WORK"
-            ]
-
-            if watermark_lines and len(watermark_lines) >= 2:
-                # Jeśli mamy bezpośrednie linie stempla, wstaw je jako wiersze
-                items[0] = f"STAMP L1: {watermark_lines[0][:32]}"
-                items[1] = f"STAMP L2: {watermark_lines[1][:32]}"
-                if len(watermark_lines) >= 3:
-                    items[5] = f"HASH:     {watermark_lines[2][:32]}"
 
             y = 112
             for item in items:
                 painter.drawText(QRectF(52, y, 408, 30), Qt.AlignLeft | Qt.AlignVCenter, f"• {item}")
                 y += 34
 
-            # Dolny hologram i celownik z glifem
+            # Bottom reticle emblem
             painter.setPen(QPen(c_accent, 1.5))
             painter.drawEllipse(QRectF(256 - 22, 420 - 22, 44, 44))
             painter.setPen(QPen(font_color, 1.0))
@@ -1216,33 +1397,14 @@ class ShaderOpenGLWidget(QOpenGLWidget):
         curr_ctx = QOpenGLContext.currentContext()
         swatch_sig = ""
         block_sig = 0
+        block_b_sig = 0
         if curr_ctx is not None and curr_ctx.isValid():
             try:
-                main_win = self._get_main_window()
-                swatch_sig = main_win._get_swatch_time() if (main_win and hasattr(main_win, "_get_swatch_time")) else ""
-                block_sig = getattr(main_win, "blockheight", 0) if main_win else 0
-                glyph_sig = getattr(main_win, "current_glyph", "") if main_win else ""
-                seal_sig = getattr(main_win, "seal_id", "") if main_win else ""
-                price_sig = 0.0
-                if main_win and getattr(main_win, "pyblock_data", None):
-                    price_sig = round(main_win.pyblock_data.get("price_usd", 0.0), 1)
-                elif self.parent_dialog and hasattr(self.parent_dialog, "net_data"):
-                    price_sig = round(self.parent_dialog.net_data.get("price", 0.0), 1)
-                
-                # Dynamiczny podpis: zmienia się co sekundę, co @beat, na każdym bloku i zmianie motywu
-                now_sec = int(self.time)
-                current_sig = (
-                    block_sig,
-                    swatch_sig,
-                    glyph_sig,
-                    seal_sig,
-                    price_sig,
-                    now_sec,
-                    self.get_setting("font_color", "Neon Motywu"),
-                    self.get_setting("font_bold", True),
-                    self.get_setting("font_italic", False)
-                )
-                
+                current_sig = self._compute_stamp_signature()
+                block_sig = current_sig[0]
+                block_b_sig = current_sig[1]
+                swatch_sig = current_sig[4]
+
                 if current_sig != getattr(self, "_last_stamp_signature", None) or self.gl_texture is None:
                     self.update_stamp_texture()
                     self._last_stamp_signature = current_sig
@@ -1400,14 +1562,7 @@ class ShaderOpenGLWidget(QOpenGLWidget):
         sp_names = ShaderOpenGLWidget._spectrum_uniform_names
         for i in range(min(len(u_spectrum), 16)):
             self.program.setUniformValue(sp_names[i], float(u_spectrum[i]))
-        
-        # Domyślne wartości telemetrii
-        price = 0.0
-        txs = 145000.0
-        fee = 28.0
-        weight = 3990000.0
-        c_neon = QColor(0, 212, 255)
-        
+
         # Base values from settings
         speed = self.get_setting("speed", 1.0)
         warp = self.get_setting("warp", 6.0)
@@ -1483,39 +1638,33 @@ class ShaderOpenGLWidget(QOpenGLWidget):
         audio_bass = max(audio_bass, bell_envelope)
         audio_envelope = max(audio_envelope, bell_envelope)
         
-        # Network metrics
-        price = 0.0
-        txs = 145000.0
-        fee = 28.0
-        weight = 3990000.0
+        # Live network metrics (prefer live main window pyblock_data, zero stale defaults)
+        stamp_data = getattr(self, "_last_stamp_telemetry", None)
+        if not isinstance(stamp_data, dict):
+            stamp_data = self._collect_stamp_telemetry()
+        price = float(stamp_data.get("price", 0.0) or 0.0)
+        txs = float(stamp_data.get("txs", 0) or 0.0)
+        fee = float(stamp_data.get("fee", 0.0) or 0.0)
+        weight = float(stamp_data.get("weight", 0.0) or 0.0)
         c_neon = QColor(0, 212, 255)
-        
-        if self.parent_dialog:
-            if hasattr(self.parent_dialog, "net_data"):
-                price = self.parent_dialog.net_data.get("price", 0.0)
-                txs = self.parent_dialog.net_data.get("txs", 145000.0)
-                fee = self.parent_dialog.net_data.get("fee", 28.0)
-                weight = self.parent_dialog.net_data.get("weight", 3990000.0)
-                c_neon = self.parent_dialog.net_data.get("color_neon", QColor(0, 212, 255))
-            elif hasattr(self.parent_dialog, "window"):
-                parent_win = self.parent_dialog.window()
-                py_data = getattr(parent_win, "pyblock_data", None)
-                if py_data:
-                    price = py_data.get("price_usd", 0.0)
-                    txs = py_data.get("mempool_tx_count", 145000.0)
-                    fee = py_data.get("fee_fastest", 28.0)
-                if parent_win and hasattr(parent_win, "config"):
-                    theme = parent_win.config.get("glass_neon_theme", "veritas")
-                    theme_colors = {
-                        "veritas": QColor(0, 212, 255),
-                        "matrix": QColor(57, 255, 20),
-                        "icefire": QColor(0, 230, 255),
-                        "outrun": QColor(255, 0, 127),
-                        "cyberpunk": QColor(0, 255, 255),
-                        "toxic": QColor(173, 255, 47),
-                        "bitcoin": QColor(247, 147, 26)
-                    }
-                    c_neon = theme_colors.get(theme, QColor(0, 212, 255))
+
+        main_win_theme = self._get_main_window()
+        if main_win_theme and hasattr(main_win_theme, "get_theme_palette"):
+            c_neon = main_win_theme.get_theme_palette().get("c_neon", c_neon)
+        elif self.parent_dialog and hasattr(self.parent_dialog, "net_data") and self.parent_dialog.net_data.get("color_neon"):
+            c_neon = self.parent_dialog.net_data.get("color_neon", c_neon)
+        elif main_win_theme and hasattr(main_win_theme, "config"):
+            theme = main_win_theme.config.get("glass_neon_theme", "veritas")
+            theme_colors = {
+                "veritas": QColor(0, 212, 255),
+                "matrix": QColor(57, 255, 20),
+                "icefire": QColor(0, 230, 255),
+                "outrun": QColor(255, 0, 127),
+                "cyberpunk": QColor(0, 255, 255),
+                "toxic": QColor(173, 255, 47),
+                "bitcoin": QColor(247, 147, 26),
+            }
+            c_neon = theme_colors.get(theme, c_neon)
                     
         # --- DYNAMIC CUSTOM PALETTE INTERPOLATION ---
         palette_active = self.get_setting("palette_custom_active", False)
@@ -1625,40 +1774,33 @@ class ShaderOpenGLWidget(QOpenGLWidget):
         axis_z = 1.0 if self.get_setting("axis_z", True) else 0.0
         material_mode = float(self.get_setting("material_mode", 0))
 
-        # Resolve ecm, halving_pct, and ots_levels
+        # Resolve ecm, halving_pct, and ots_levels using canonical main HUD source
         ecm_value = 85.0
-        pct_complete = 50.0
+        pct_complete = 0.0
         ots_levels = 8.0
-        
-        parent_win = None
-        if self.parent_dialog:
-            if hasattr(self.parent_dialog, "window"):
-                parent_win = self.parent_dialog.window()
-            elif hasattr(self.parent_dialog, "parent_window"):
-                parent_win = self.parent_dialog.parent_window
-        elif self.parent():
-            parent_win = self.parent().window()
-            
+
+        parent_win = self._get_main_window()
         if self.parent_dialog and hasattr(self.parent_dialog, "net_data"):
-            ecm_value = self.parent_dialog.net_data.get("ecm", 85.0)
-            pct_complete = self.parent_dialog.net_data.get("halving_pct", 50.0)
-            ots_levels = self.parent_dialog.net_data.get("ots_levels", 8.0)
+            ecm_value = float(self.parent_dialog.net_data.get("ecm", 85.0) or 85.0)
+            pct_complete = float(self.parent_dialog.net_data.get("halving_pct", 0.0) or 0.0)
+            ots_levels = float(self.parent_dialog.net_data.get("ots_levels", 8.0) or 8.0)
         elif parent_win:
-            if hasattr(parent_win, "ecm_bar"):
+            if hasattr(parent_win, "ecm_bar") and parent_win.ecm_bar is not None:
                 ecm_value = float(parent_win.ecm_bar.value())
-            if hasattr(parent_win, "blockheight"):
-                blocks_to_halving = 210000 - (parent_win.blockheight % 210000)
-                pct_complete = ((210000 - blocks_to_halving) / 210000.0) * 100.0
-            ots_levels = 8.0
+
+        if parent_win is not None and not (self.parent_dialog and hasattr(self.parent_dialog, "net_data")):
+            from pyblock_quote import bitcoin_halving_remaining
+            h_rem = bitcoin_halving_remaining(getattr(parent_win, "blockheight_b", 0))
+            pct_complete = float(h_rem[1]) if h_rem else 0.0
 
         swatch_num = 0.0
         if swatch_sig:
             try:
                 cleaned = str(swatch_sig).replace("@", "").replace(" ", "").replace("beats", "").replace(".beat", "")
                 swatch_num = float(cleaned)
-            except Exception:
+            except (ValueError, TypeError):
                 swatch_num = 0.0
-        final_blockheight = float(block_sig if block_sig else (parent_win.blockheight if (parent_win and hasattr(parent_win, "blockheight")) else 0))
+        final_blockheight = float(block_b_sig or block_sig or (getattr(parent_win, "blockheight_b", 0) or getattr(parent_win, "blockheight", 0) if parent_win else 0))
         self.program.setUniformValue("u_blockheight", final_blockheight)
         self.program.setUniformValue("u_swatch_beat", float(swatch_num))
         self.program.setUniformValue("u_neon_color", QVector3D(c_neon.redF(), c_neon.greenF(), c_neon.blueF()))
@@ -4970,10 +5112,21 @@ class VeritasShaderLabDialog(QDialog):
         
         self.net_data = {
             "price": 0.0,
-            "txs": 145000.0,
-            "fee": 28.0,
-            "weight": 3990000.0,
-            "color_neon": QColor(0, 212, 255)
+            "price_xtb": 0.0,
+            "sats_per_usd": 0,
+            "txs": 0.0,
+            "fee": 0.0,
+            "weight": 0.0,
+            "blockheight": 0,
+            "blockheight_b": 0,
+            "hash": "",
+            "hash_b": "",
+            "seal_id": "",
+            "glyph": "",
+            "halving_pct": 0.0,
+            "ecm": 85.0,
+            "ots_levels": 8.0,
+            "color_neon": QColor(0, 212, 255),
         }
         self.fetch_parent_net_data()
 
@@ -5032,6 +5185,7 @@ class VeritasShaderLabDialog(QDialog):
         self.palette_cycle_speed = 1.0
         
         self.setup_ui()
+        self.fetch_parent_net_data()
         self.apply_cyberpunk_styles()
         QTimer.singleShot(800, self._tune_amd_lab)
 
@@ -5108,18 +5262,31 @@ class VeritasShaderLabDialog(QDialog):
 
     def fetch_parent_net_data(self):
         if self.parent_window:
-            self.net_data["blockheight"] = getattr(self.parent_window, "blockheight", 0)
-            self.net_data["hash"] = getattr(self.parent_window, "blockhash", "00000000000000000001a2b3c4d5e6f7g8h9i0j1k2l3m4n5o6p7q8r9s0t1u2v3")
-            self.net_data["seal_id"] = getattr(self.parent_window, "seal_id", "0x7048e01cc73566b7")
-            self.net_data["glyph"] = getattr(self.parent_window, "current_glyph", "adepthus-was-here")
+            self.net_data["blockheight"] = int(getattr(self.parent_window, "blockheight", 0) or 0)
+            self.net_data["blockheight_b"] = int(getattr(self.parent_window, "blockheight_b", 0) or 0)
+            self.net_data["hash"] = str(getattr(self.parent_window, "blockhash", "") or "")
+            self.net_data["hash_b"] = str(getattr(self.parent_window, "blockhash_b", "") or "")
+            self.net_data["seal_id"] = str(getattr(self.parent_window, "seal_id", "") or "")
+            self.net_data["glyph"] = str(getattr(self.parent_window, "current_glyph", "") or "")
 
             py_data = getattr(self.parent_window, "pyblock_data", None)
-            if py_data:
-                self.net_data["price"] = py_data.get("price_usd", 0.0)
-                self.net_data["txs"] = py_data.get("mempool_tx_count", 145000.0)
-                self.net_data["fee"] = py_data.get("fee_fastest", 28.0)
-                self.net_data["weight"] = py_data.get("mempool_vsize_mb", 3.99)
-                
+            if isinstance(py_data, dict):
+                price_val = float(py_data.get("price_usd_core") or py_data.get("price_usd") or 0.0)
+                sats_raw = int(py_data.get("sats_per_usd_core") or py_data.get("sats_per_usd") or 0)
+                if sats_raw <= 0 and price_val > 0.0:
+                    sats_raw = int(100_000_000 / price_val)
+                self.net_data["price"] = price_val
+                self.net_data["price_xtb"] = float(py_data.get("price_usd_xtb") or 0.0)
+                self.net_data["sats_per_usd"] = sats_raw
+                self.net_data["txs"] = float(py_data.get("mempool_tx_count") or 0.0)
+                fee_ok = py_data.get("fee_estimate_ok", True) is not False
+                self.net_data["fee"] = float(py_data.get("fee_fastest") or 0.0) if fee_ok else 0.0
+                self.net_data["weight"] = float(py_data.get("mempool_vsize_mb") or 0.0)
+
+            from pyblock_quote import bitcoin_halving_remaining
+            h_rem = bitcoin_halving_remaining(self.net_data["blockheight_b"])
+            self.net_data["halving_pct"] = float(h_rem[1]) if h_rem else 0.0
+
             if hasattr(self.parent_window, "config"):
                 theme = self.parent_window.config.get("glass_neon_theme", "veritas")
                 theme_colors = {
@@ -5132,27 +5299,37 @@ class VeritasShaderLabDialog(QDialog):
                     "bitcoin": QColor(247, 147, 26)
                 }
                 self.net_data["color_neon"] = theme_colors.get(theme, QColor(0, 212, 255))
-            if hasattr(self.parent_window, "ecm_bar"):
-                self.net_data["ecm"] = self.parent_window.ecm_bar.value()
+            if hasattr(self.parent_window, "ecm_bar") and self.parent_window.ecm_bar is not None:
+                self.net_data["ecm"] = float(self.parent_window.ecm_bar.value())
             else:
                 self.net_data["ecm"] = 85.0
 
             if hasattr(self, "lbl_telemetry") and self.lbl_telemetry:
                 import datetime
                 now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%H:%M:%S UTC")
-                block_val = self.net_data.get("blockheight", 0)
-                seal_val = self.net_data.get("seal_id", "0x7048e01cc73566b7")
-                price_val = self.net_data.get("price", 0.0)
-                txs_val = self.net_data.get("txs", 145000.0)
-                fee_val = self.net_data.get("fee", 28.0)
+                btc_val = int(self.net_data.get("blockheight_b", 0) or 0)
+                xtb_val = int(self.net_data.get("blockheight", 0) or 0)
+                seal_val = str(self.net_data.get("seal_id", "") or "")
+                price_val = float(self.net_data.get("price", 0.0) or 0.0)
+                price_xtb = float(self.net_data.get("price_xtb", 0.0) or 0.0)
+                txs_val = int(self.net_data.get("txs", 0) or 0)
+                fee_val = float(self.net_data.get("fee", 0.0) or 0.0)
+                btc_txt = f"#{btc_val:,}" if btc_val > 0 else "—"
+                xtb_txt = f"#{xtb_val:,}" if xtb_val > 0 else "—"
+                px_txt = f"${price_val:,.0f}" if price_val > 0.0 else "—"
+                xtb_px_txt = f" | XTB ${price_xtb:,.2f}" if price_xtb > 0.0 else ""
+                tx_txt = f"{txs_val:,}" if txs_val > 0 else "—"
+                fee_txt = f"{fee_val:.1f} sat/vB" if fee_val > 0.0 else "—"
                 self.lbl_telemetry.setText(
-                    f"• Blok Bitcoin: #{block_val:,}\n"
-                    f"• Veritas Seal: {seal_val[:16]}\n"
-                    f"• Cena BTC: ${price_val:,.0f}\n"
-                    f"• Mempool TXs: {int(txs_val):,}\n"
-                    f"• Fast Fee: {fee_val:.1f} sat/vB\n"
-                    f"• Czas: {now_utc}"
+                    f"• BTC {btc_txt} | XTB {xtb_txt}\n"
+                    f"• Veritas Seal: {seal_val[:16] if seal_val else '—'}\n"
+                    f"• BTC Price: {px_txt}{xtb_px_txt}\n"
+                    f"• Mempool TXs: {tx_txt} | Fast Fee: {fee_txt}\n"
+                    f"• Halving: {self.net_data['halving_pct']:.1f}% | UTC: {now_utc}"
                 )
+
+            if hasattr(self, "gl_widget") and self.gl_widget is not None:
+                self.gl_widget.update()
 
 
     def setup_ui(self):
@@ -8507,6 +8684,14 @@ class VeritasShaderLabDialog(QDialog):
             if hasattr(self, "lbl_zoom_stat") and self.lbl_zoom_stat:
                 self.lbl_zoom_stat.setText(f"🔍 {self.gl_widget.scale_factor:.1f}x")
             self.gl_widget.update()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if getattr(self, "net_data_timer", None) is not None and not self.net_data_timer.isActive():
+            self.net_data_timer.start(2000)
+        if getattr(self, "telemetry_timer", None) is not None and not self.telemetry_timer.isActive():
+            self.telemetry_timer.start(250)
+        self.fetch_parent_net_data()
 
     def closeEvent(self, event):
         import logging

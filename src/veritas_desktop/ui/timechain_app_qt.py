@@ -70,6 +70,7 @@ HAS_PYQT = True
 IMPORT_ERROR_MSG = ""
 
 try:
+    from PyQt5 import sip as _qt_sip
     from PyQt5.QtCore import Qt, QPoint, QPointF, QRectF, QTimer, QThread, pyqtSignal, QSize, QRect
     from PyQt5.QtWidgets import (
         QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -81,6 +82,7 @@ try:
     from qt_compat import create_font
 except ImportError as e:
     HAS_PYQT = False
+    _qt_sip = None
     IMPORT_ERROR_MSG = f"Wykryto brak biblioteki PyQt5:\n{e}"
     
     # Placeholders to prevent NameError / TypeError during import parsing
@@ -111,6 +113,7 @@ try:
         SymbolicBudget,
         generate_glyph,
         generate_deterministic_seal_id,
+        generate_dual_seal_id,
         compute_ecm_confidence
     )
 except ImportError as e:
@@ -605,6 +608,32 @@ def _attach_xtb_quote(cfg, payload: dict, last_data: dict) -> None:
     elif prev.get("price_usd_blake2b") and int(prev.get("xtb_sats_per_coin") or 0) == int(sats):
         payload["price_usd_blake2b"] = prev.get("price_usd_blake2b")
         payload["sats_per_usd_blake2b"] = prev.get("sats_per_usd_blake2b", 0)
+
+
+def _is_live_qt_obj(obj) -> bool:
+    """Return True when a PyQt wrapper is present and its C++ object is still alive."""
+    if obj is None:
+        return False
+    if _qt_sip is not None:
+        try:
+            return not bool(_qt_sip.isdeleted(obj))
+        except TypeError:
+            return True
+    return True
+
+
+def _compute_active_seal_id(host) -> str:
+    """Compute dual-chain or single-chain deterministic seal ID from host state."""
+    cfg = getattr(host, "config", None)
+    dual_on = bool(cfg.get("dual_chain_enabled", False)) if cfg is not None and hasattr(cfg, "get") else False
+    bh_a = getattr(host, "blockheight", 0)
+    hash_a = getattr(host, "blockhash", "")
+    bh_b = int(getattr(host, "blockheight_b", 0) or 0)
+    hash_b = str(getattr(host, "blockhash_b", "") or "")
+    glyph = getattr(host, "current_glyph", "")
+    if dual_on and bh_b > 0 and hash_b:
+        return generate_dual_seal_id(bh_a, hash_a, bh_b, hash_b, glyph, "L3")
+    return generate_deterministic_seal_id(bh_a, hash_a, glyph, "L3")
 
 
 def _line_scrolls(cfg, line_num) -> bool:
@@ -1780,7 +1809,7 @@ class TimechainWidgetQt(QMainWindow):
         else:
             self.glyph_seed = self.config.get("glyph_seed", "adepthus-was-here")
             self.current_glyph = generate_glyph(self.glyph_seed)
-        self.seal_id = generate_deterministic_seal_id(self.blockheight, self.blockhash, self.current_glyph, "L3")
+        self.seal_id = _compute_active_seal_id(self)
 
         self.update_ecm_bar()
         if hasattr(self, 'canvas_widget'):
@@ -3440,15 +3469,20 @@ class TimechainWidgetQt(QMainWindow):
             logging.debug(f"[TimechainApp] Błąd retranslate_ui: {e}")
 
     def open_shader_lab(self):
-        """Otwiera interaktywne laboratorium shaderów GPU (Winamp GFX) w trybie nie-modalnym."""
+        """Open interactive GPU shader workbench (Winamp GFX) in non-modal mode."""
         try:
-            if not hasattr(self, "_shader_lab_dialog") or self._shader_lab_dialog is None:
+            if not _is_live_qt_obj(getattr(self, "_shader_lab_dialog", None)):
                 from shader_visualizer import VeritasShaderLabDialog
                 self._shader_lab_dialog = VeritasShaderLabDialog(self)
-                try:
-                    self._shader_lab_dialog.finished.connect(self._resume_desktop_shaders)
-                except Exception:
-                    pass
+                self._shader_lab_dialog.finished.connect(self._resume_desktop_shaders)
+            else:
+                lab = self._shader_lab_dialog
+                if getattr(lab, "net_data_timer", None) is not None and not lab.net_data_timer.isActive():
+                    lab.net_data_timer.start(2000)
+                if getattr(lab, "telemetry_timer", None) is not None and not lab.telemetry_timer.isActive():
+                    lab.telemetry_timer.start(250)
+                if hasattr(lab, "fetch_parent_net_data"):
+                    lab.fetch_parent_net_data()
             if self._amd_shader_live():
                 self._pause_shaders_for_dialog()
             self.open_dialog_safely(self._shader_lab_dialog, modal=False)
@@ -4157,11 +4191,7 @@ class TimechainWidgetQt(QMainWindow):
             if pyblock_data.get("hash_b") and _is_valid_block_hash(pyblock_data["hash_b"]):
                 self.blockhash_b = pyblock_data["hash_b"]
 
-        if self.config.get("dual_chain_enabled", False) and getattr(self, "blockheight_b", 0) > 0 and getattr(self, "blockhash_b", ""):
-            from veritas_engine import generate_dual_seal_id
-            self.seal_id = generate_dual_seal_id(self.blockheight, self.blockhash, self.blockheight_b, self.blockhash_b, self.current_glyph, "L3")
-        else:
-            self.seal_id = generate_deterministic_seal_id(self.blockheight, self.blockhash, self.current_glyph, "L3")
+        self.seal_id = _compute_active_seal_id(self)
         
         # ── Block FX (sesja /7777): detekcja "znaleziono blok" per łańcuch ──
         if bfx is not None:
@@ -4170,6 +4200,25 @@ class TimechainWidgetQt(QMainWindow):
         # Obliczenie wskaźnika ECM
         self.update_ecm_bar()
         self.update_live_data()
+        self._push_live_telemetry_to_shader_views()
+
+    def _push_live_telemetry_to_shader_views(self) -> None:
+        """Push fresh dual-chain telemetry immediately to live shader/GL views."""
+        lab = getattr(self, "_shader_lab_dialog", None)
+        if _is_live_qt_obj(lab) and hasattr(lab, "fetch_parent_net_data"):
+            lab.fetch_parent_net_data()
+
+        fc = getattr(self, "floating_companion_3d", None)
+        if _is_live_qt_obj(fc):
+            glw = getattr(fc, "gl_widget", None)
+            if _is_live_qt_obj(glw):
+                glw.update()
+
+        cw = getattr(self, "canvas_widget", None)
+        if _is_live_qt_obj(cw):
+            sw = getattr(cw, "shader_widget", None)
+            if _is_live_qt_obj(sw) and sw.isVisible():
+                sw.update()
 
     def toggle_monitor(self):
         if self.monitor_panel.isVisible():

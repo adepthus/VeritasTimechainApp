@@ -24,6 +24,7 @@
 #define MyAppURL "https://veritas-protocol.network"
 #define MyAppExeName "VeritasTimechain.exe"
 #define MyScreensaverName "VeritasScreensaver.scr"
+#define RepoRoot ".."
 
 [Setup]
 AppId={{8B5CF6A1-7A76-4A10-B110-A0DE9D05C026}}
@@ -37,6 +38,7 @@ AppUpdatesURL={#MyAppURL}
 
 DefaultDirName={autopf}\{#MyAppShortName}
 DefaultGroupName={#MyAppShortName}
+SourceDir={#RepoRoot}
 OutputDir=dist_installer
 OutputBaseFilename=VeritasTimechain_Setup_v{#MyAppVersion}
 
@@ -52,11 +54,11 @@ CloseApplications=yes
 RestartApplications=no
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
-#if FileExists("celtic_knot.ico")
+#if FileExists(RepoRoot + "\celtic_knot.ico")
 SetupIconFile=celtic_knot.ico
 #endif
 
-#if FileExists("LICENSE")
+#if FileExists(RepoRoot + "\LICENSE")
 LicenseFile=LICENSE
 #endif
 
@@ -85,7 +87,7 @@ english.WelcomeLabel2=This will install [name/ver] on your computer.%n%nVeritas 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "startupicon"; Description: "Uruchamiaj przy starcie systemu Windows / Launch at Windows startup"; Flags: unchecked
-#if FileExists("dist\VeritasScreensaver.scr")
+#if FileExists(RepoRoot + "\dist\VeritasScreensaver.scr")
 Name: "installscreensaver"; Description: "Zainstaluj wygaszacz ekranu Veritas (.SCR) / Install Veritas screensaver"; Flags: unchecked
 #endif
 
@@ -94,12 +96,12 @@ Name: "installscreensaver"; Description: "Zainstaluj wygaszacz ekranu Veritas (.
 Source: "dist\VeritasTimechain\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; Opcjonalny wygaszacz (budowany przez 08_build_screensaver.bat)
-#if FileExists("dist\VeritasScreensaver.scr")
+#if FileExists(RepoRoot + "\dist\VeritasScreensaver.scr")
 Source: "dist\VeritasScreensaver.scr"; DestDir: "{app}"; Flags: ignoreversion
 #endif
 
 ; Visual C++ Redistributable (opcjonalnie dolaczony do bundle)
-#if FileExists("dist\VeritasTimechain\vc_redist.x64.exe")
+#if FileExists(RepoRoot + "\dist\VeritasTimechain\vc_redist.x64.exe")
 Source: "dist\VeritasTimechain\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 #endif
 
@@ -110,11 +112,11 @@ Name: "{autodesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; Work
 Name: "{userstartup}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: startupicon
 
 [Run]
-#if FileExists("dist\VeritasTimechain\vc_redist.x64.exe")
+#if FileExists(RepoRoot + "\dist\VeritasTimechain\vc_redist.x64.exe")
 Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Instalacja Visual C++ Redistributable 2015-2022..."; Flags: waituntilterminated skipifsilent; Check: VCRedistNeeded
 #endif
 ; Opcjonalna rejestracja wygaszacza (kopiuj do System32 wymaga admin — tu tylko otwarcie folderu app)
-#if FileExists("dist\VeritasScreensaver.scr")
+#if FileExists(RepoRoot + "\dist\VeritasScreensaver.scr")
 Filename: "explorer.exe"; Parameters: "/select,""{app}\{#MyScreensaverName}"""; Description: "Pokaz wygaszacz (.SCR) — PPM Install / Show screensaver file"; Flags: nowait postinstall skipifsilent unchecked; Tasks: installscreensaver
 #endif
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppShortName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent

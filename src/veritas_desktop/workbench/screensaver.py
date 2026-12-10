@@ -160,14 +160,15 @@ class VeritasScreensaverHUD(QWidget):
         w = self.width()
         h = self.height()
 
-        # Pobieranie danych telemetrycznych
+        # Read live telemetry snapshot
         net_data = getattr(self.screensaver, "net_data", {})
-        price = net_data.get("price", 0.0)
-        txs = net_data.get("txs", 145000.0)
-        fee = net_data.get("fee", 28.0)
-        blockheight = int(net_data.get("blockheight", 894200))
-        halving_pct = net_data.get("halving_pct", 62.4)
-        swatch_beat = net_data.get("swatch_beat", 0.0)
+        price = float(net_data.get("price", 0.0) or 0.0)
+        txs = float(net_data.get("txs", 0.0) or 0.0)
+        fee = float(net_data.get("fee", 0.0) or 0.0)
+        blockheight = int(net_data.get("blockheight", 0) or 0)
+        blockheight_b = int(net_data.get("blockheight_b", 0) or 0)
+        halving_pct = float(net_data.get("halving_pct", 0.0) or 0.0)
+        swatch_beat = float(net_data.get("swatch_beat", 0.0) or 0.0)
 
         c_neon = QColor(0, 212, 255)
         c_gold = QColor(245, 166, 35)
@@ -221,9 +222,17 @@ class VeritasScreensaverHUD(QWidget):
         painter.setPen(QColor(180, 200, 220, 200))
         painter.drawText(m + 28, m + 80, f"{now_utc}   |   CHRONO: {swatch_str}")
 
-        # Blok i halving
+        # Chain block header (prefer BTC height when present; display dual-chain when both are live)
         painter.setPen(c_gold)
-        painter.drawText(m + 28, m + 104, f"BITCOIN BLK: #{blockheight:,}")
+        if blockheight_b > 0 and blockheight > 0:
+            blk_line = f"BTC #{blockheight_b:,} | XTB #{blockheight:,}"
+        elif blockheight_b > 0:
+            blk_line = f"BITCOIN BLK: #{blockheight_b:,}"
+        elif blockheight > 0:
+            blk_line = f"XTB BLK: #{blockheight:,}"
+        else:
+            blk_line = "BITCOIN BLK: —"
+        painter.drawText(m + 28, m + 104, blk_line)
 
         # Mini pasek halvingu
         bar_x = m + 28
@@ -414,17 +423,19 @@ class VeritasScreensaverWindow(QWidget):
         if self.parent_window and getattr(self.parent_window, "audio_engine", None):
             self.gl_widget.audio_engine = self.parent_window.audio_engine
         
-        # Telemetria sieciowa
+        # Live network telemetry state (zero stale placeholder defaults)
         self.net_data = {
             "price": 0.0,
-            "txs": 145000.0,
-            "fee": 28.0,
-            "weight": 3990000.0,
-            "blockheight": 894200,
-            "halving_pct": 62.4,
+            "price_xtb": 0.0,
+            "txs": 0.0,
+            "fee": 0.0,
+            "weight": 0.0,
+            "blockheight": 0,
+            "blockheight_b": 0,
+            "halving_pct": 0.0,
             "swatch_beat": 0.0,
-            "ecm": 88.5,
-            "ots_levels": 9.0
+            "ecm": 85.0,
+            "ots_levels": 8.0,
         }
         self.fetch_telemetry()
 
@@ -487,33 +498,42 @@ class VeritasScreensaverWindow(QWidget):
         self.hud.update()
 
     def fetch_telemetry(self):
-        """Pobiera aktualne dane telemetryczne z instancji aplikacji głównej lub oblicza w trybie standalone."""
+        """Sync live telemetry from the main application window or compute Swatch clock standalone."""
         if self.parent_window:
             try:
-                if hasattr(self.parent_window, "pyblock_data"):
-                    p_data = self.parent_window.pyblock_data
-                    if p_data:
-                        self.net_data["price"] = float(p_data.get("price", self.net_data["price"]))
-                        self.net_data["txs"] = float(p_data.get("txs", self.net_data["txs"]))
-                        self.net_data["fee"] = float(p_data.get("fee", self.net_data["fee"]))
-                        self.net_data["halving_pct"] = float(p_data.get("halving_pct", self.net_data["halving_pct"]))
+                p_data = getattr(self.parent_window, "pyblock_data", None)
+                if isinstance(p_data, dict):
+                    self.net_data["price"] = float(p_data.get("price_usd_core") or p_data.get("price_usd") or 0.0)
+                    self.net_data["price_xtb"] = float(p_data.get("price_usd_xtb") or 0.0)
+                    self.net_data["txs"] = float(p_data.get("mempool_tx_count") or 0.0)
+                    fee_ok = p_data.get("fee_estimate_ok", True) is not False
+                    self.net_data["fee"] = float(p_data.get("fee_fastest") or 0.0) if fee_ok else 0.0
+                    self.net_data["weight"] = float(p_data.get("mempool_vsize_mb") or 0.0)
 
                 if hasattr(self.parent_window, "blockheight"):
-                    self.net_data["blockheight"] = int(self.parent_window.blockheight)
+                    self.net_data["blockheight"] = int(getattr(self.parent_window, "blockheight", 0) or 0)
+                if hasattr(self.parent_window, "blockheight_b"):
+                    self.net_data["blockheight_b"] = int(getattr(self.parent_window, "blockheight_b", 0) or 0)
 
-                if hasattr(self.parent_window, "swatch_time"):
-                    clean = str(self.parent_window.swatch_time).replace("@", "").replace(".beat", "").strip()
-                    try:
-                        self.net_data["swatch_beat"] = float(clean)
-                    except Exception:
-                        pass
+                from pyblock_quote import bitcoin_halving_remaining
+                h_rem = bitcoin_halving_remaining(self.net_data.get("blockheight_b", 0))
+                self.net_data["halving_pct"] = float(h_rem[1]) if h_rem else 0.0
 
-                if hasattr(self.parent_window, "ecm_bar"):
+                if hasattr(self.parent_window, "_get_swatch_time"):
+                    swatch_raw = self.parent_window._get_swatch_time()
+                    clean = str(swatch_raw or "").replace("@", "").replace(".beat", "").strip()
+                    if clean:
+                        try:
+                            self.net_data["swatch_beat"] = float(clean)
+                        except (ValueError, TypeError) as err:
+                            logging.debug("Invalid swatch value %r: %s", swatch_raw, err)
+
+                if hasattr(self.parent_window, "ecm_bar") and self.parent_window.ecm_bar is not None:
                     self.net_data["ecm"] = float(self.parent_window.ecm_bar.value())
-            except Exception as e:
-                logging.debug(f"Błąd aktualizacji telemetrii w wygaszaczu: {e}")
+            except (RuntimeError, ValueError, TypeError, AttributeError) as e:
+                logging.debug("Error syncing screensaver telemetry: %s", e)
         else:
-            # Dynamiczne wyliczanie czasu Swatch .beat w trybie standalone na Windows 11
+            # Compute live Swatch .beat time when launched standalone
             now = time.time()
             bmt_seconds = (now + 3600) % 86400  # Biel Meantime = UTC + 1h
             self.net_data["swatch_beat"] = round(bmt_seconds / 86.4, 2)
