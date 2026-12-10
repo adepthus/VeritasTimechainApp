@@ -7,6 +7,7 @@ UPX OFF — psuje Qt5Core.dll / qwindows.dll.
 """
 import inspect
 import os
+import sys
 from PyInstaller.building.build_main import Analysis
 from PyInstaller.building.api import PYZ, EXE, COLLECT
 from PyInstaller.utils.hooks import collect_submodules

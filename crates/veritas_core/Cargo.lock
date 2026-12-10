@@ -896,7 +896,7 @@ dependencies = [
 
 [[package]]
 name = "veritas_core"
-version = "21.6.0"
+version = "21.7.0"
 dependencies = [
  "aes-gcm",
  "base64",

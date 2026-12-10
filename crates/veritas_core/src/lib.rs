@@ -13,7 +13,7 @@ pub mod imaging;
 #[pymodule]
 fn veritas_core(_py: Python<'_>, m: &PyModule) -> PyResult<()> {
     // Version info
-    m.add("__version__", "21.6.0-rust")?;
+    m.add("__version__", "21.7.0-rust")?;
     m.add("BACKEND", "Rust Native SIMD / Zeroize / Multi-Engine")?;
 
     // Entropy module

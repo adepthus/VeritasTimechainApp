@@ -5439,7 +5439,7 @@ def build_cube_hud_faces(parent) -> List[List[str]]:
         try:
             from timechain_config import APP_VERSION, VERITAS_PROTOCOL_VERSION
         except Exception:
-            APP_VERSION, VERITAS_PROTOCOL_VERSION = "21.6.0", "v10.3"
+            APP_VERSION, VERITAS_PROTOCOL_VERSION = "21.7.0", "v10.3"
         try:
             from pyblock_quote import format_seal_display
             seal_txt = format_seal_display(getattr(parent, "seal_id", ""), limit=18)

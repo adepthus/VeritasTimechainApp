@@ -1,5 +1,5 @@
 # Security Policy & Cryptographic Architecture
-## Veritas Timechain Suite (v21.6.0 Sovereign Edition)
+## Veritas Timechain Suite (v21.7.0 Sovereign Edition)
 
 ## 1. Overview & Threat Model
 

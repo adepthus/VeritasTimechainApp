@@ -1,5 +1,5 @@
 # ==============================================================================
-# Veritas Timechain Suite (v21.6.0) — PowerShell Build Script
+# Veritas Timechain Suite (v21.7.0) - PowerShell Build Script
 # Target: Windows 11 x64 (compatible with Windows 10 x64)
 #
 # Usage:
@@ -9,7 +9,7 @@
 # and colored output native to PowerShell 5.1+ / PowerShell 7+.
 # ==============================================================================
 $ErrorActionPreference = "Stop"
-$BuildVer = "21.6.0"
+$BuildVer = "21.7.0"
 
 # Navigate to project root (script may live in repo root OR scripts/)
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
@@ -172,22 +172,11 @@ Write-Host "[*] Aktualizacja pip, setuptools, wheel..." -ForegroundColor Yellow
 Write-Host "[*] Instalacja maturin, pyinstaller..." -ForegroundColor Yellow
 & $venvPython -m pip install --upgrade maturin pyinstaller 2>&1 | Out-Null
 
-# Install ALL dependencies
-Write-Host "[*] Instalacja zaleznosci z requirements.txt..." -ForegroundColor Yellow
-& $venvPip install -r requirements.txt
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "[OSTRZEZENIE] Pelna instalacja requirements.txt zwrocila blad. Proba requirements-core.txt (zawiera pakiety Notary Desk)..." -ForegroundColor Yellow
-    & $venvPip install -r requirements-core.txt
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "[BLAD KRYTYCZNY] Instalacja zaleznosci krytycznych nie powiodla sie!"
-        exit 1
-    }
-}
-
-# Auto-install local Layer 1 core (veritas-lite) in editable mode if present alongside repo
+# Auto-install local Layer 1 core (veritas-lite) in editable mode BEFORE requirements*.txt
+# so pip satisfies veritas-lite>=1.2.2 from sibling repo during pre-PyPI soak windows.
 $veritasLiteDir = Join-Path $ProjDir "..\veritas-lite-clean"
 if (Test-Path (Join-Path $veritasLiteDir "pyproject.toml")) {
-    Write-Host "[*] Wykryto lokalny pakiet veritas-lite ($veritasLiteDir) — instalacja editable (-e)..." -ForegroundColor Yellow
+    Write-Host "[*] Wykryto lokalny pakiet veritas-lite ($veritasLiteDir) - instalacja editable (-e)..." -ForegroundColor Yellow
     & $venvPip install --no-build-isolation -e $veritasLiteDir
     if ($LASTEXITCODE -ne 0) {
         & $venvPip install -e $veritasLiteDir
@@ -198,7 +187,19 @@ if (Test-Path (Join-Path $veritasLiteDir "pyproject.toml")) {
         Write-Host "[OSTRZEZENIE] Nie udalo sie zainstalowac opcjonalnego veritas-lite z $veritasLiteDir." -ForegroundColor Yellow
     }
 } else {
-    Write-Host "[INFO] Brak lokalnego ..\veritas-lite-clean (opcjonalne — pominieto)." -ForegroundColor DarkYellow
+    Write-Host "[INFO] Brak lokalnego ..\veritas-lite-clean (opcjonalne - pominieto)." -ForegroundColor DarkYellow
+}
+
+# Install ALL dependencies
+Write-Host "[*] Instalacja zaleznosci z requirements.txt..." -ForegroundColor Yellow
+& $venvPip install -r requirements.txt
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[OSTRZEZENIE] Pelna instalacja requirements.txt zwrocila blad. Proba requirements-core.txt (zawiera pakiety Notary Desk)..." -ForegroundColor Yellow
+    & $venvPip install -r requirements-core.txt
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "[BLAD KRYTYCZNY] Instalacja zaleznosci krytycznych nie powiodla sie!"
+        exit 1
+    }
 }
 
 # Optional extras (msgpack for wire_format.py, psutil for shader_visualizer.py)

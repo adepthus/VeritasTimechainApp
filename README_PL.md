@@ -20,7 +20,7 @@ Zamiast wychowywać agenta, przybija jego krok do zewnętrznej, nieodwracalnej s
 > **Prawda dla AI, nie AI jako prawda.**
 > Veritas nie rozstrzyga, czy zdanie zawarte w pliku jest mądre ani prawdziwe. Gwarantuje coś znacznie prostszego i twardszego: **te bajty istniały w tym momencie pod tym kluczem — i nikt nie może po cichu zmienić zdania po fakcie.** `OK` albo `FAIL`.
 
-Poniżej jest opis techniczny programu (`v21.6.0`). Twarz protokołu: [README.md](README.md). Filozofia: [PHILOSOPHY.md](PHILOSOPHY.md).
+Poniżej jest opis techniczny programu (`v21.7.0`). Twarz protokołu: [README.md](README.md). Filozofia: [PHILOSOPHY.md](PHILOSOPHY.md).
 
 [![Python](https://img.shields.io/badge/Python-3.10--3.13%20x64-blue.svg?style=flat-square&logo=python)](https://www.python.org/)
 [![Rust](https://img.shields.io/badge/Rust-PyO3%20%7C%20Maturin-red.svg?style=flat-square&logo=rust)](crates/veritas_core/)
@@ -30,7 +30,7 @@ Poniżej jest opis techniczny programu (`v21.6.0`). Twarz protokołu: [README.md
 [![Network](https://img.shields.io/badge/Network-Tor%20%7C%20Bitcoin%20Core%20RPC%20%7C%20Electrum-darkgreen.svg?style=flat-square)](ARCHITECTURE.md)
 [![Hardware](https://img.shields.io/badge/HWI-Coldcard%20%7C%20Trezor%20%7C%20BitBox%20%7C%20Ledger%20%7C%20Jade-gold.svg?style=flat-square)](ARCHITECTURE.md)
 [![AirGap](https://img.shields.io/badge/AirGap-QR%20wieloklatkowy-cyan.svg?style=flat-square)](ARCHITECTURE.md)
-[![Protocol](https://img.shields.io/badge/Suite-v21.6.0%20%7C%20ASMP%20L3-cyan.svg?style=flat-square)](https://veritas-protocol.network)
+[![Protocol](https://img.shields.io/badge/Suite-v21.7.0%20%7C%20ASMP%20L3-cyan.svg?style=flat-square)](https://veritas-protocol.network)
 [![Security](https://img.shields.io/badge/Security-AES--256--GCM%20%7C%20Windows%20ACL-green.svg?style=flat-square)](SECURITY.md)
 [![Renderer](https://img.shields.io/badge/Renderer-70%20Curated%20Shaders%20%7C%20OpenGL%2060%20FPS-brightgreen.svg?style=flat-square)](ARCHITECTURE.md)
 [![Tests](https://img.shields.io/badge/Tests-pytest%20offscreen-lightgrey.svg?style=flat-square)](conftest.py)
@@ -106,7 +106,7 @@ Pakiet konsoliduje **3 warstwy zakotwiczania kryptograficznego (L1 Taproot, L2 O
 
 ```
                      ┌─────────────────────────────────────────────────────────┐
-                     │            VERITAS TIMECHAIN SUITE (v21.6.0)            │
+                     │            VERITAS TIMECHAIN SUITE (v21.7.0)            │
                      │       Suwerenny Węzeł Desktopowy & Epistemiczny         │
                      └────────────────────────────┬────────────────────────────┘
                                                   │

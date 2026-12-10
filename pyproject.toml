@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "veritas-notary-desktop"
-version = "21.6.0"
+version = "21.7.0"
 description = "Layer 3 Sovereign Desktop Notary (PDF/media sealing, Hardware Wallet & Air-Gap PSBT, OpenTimestamps/Bitcoin RPC) with optional visual workbench"
 readme = "README.md"
 authors = [

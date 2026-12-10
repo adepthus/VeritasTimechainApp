@@ -13,7 +13,7 @@ import hmac
 from typing import Any, Dict, List, Optional
 
 # --- Metadata ---
-APP_VERSION = "21.6.0"  # Unified QT version (Experimental Build)
+APP_VERSION = "21.7.0"  # Unified QT version (Experimental Build)
 APP_CODENAME = "Thermodynamic Alignment [Qt Eksperymentalna]"
 CONFIG_FILENAME = "timechain_config_v15.json"
 VERITAS_PROTOCOL_VERSION = "v10.3"

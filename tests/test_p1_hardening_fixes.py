@@ -661,25 +661,25 @@ def test_p1_6_identity_rejects_untweaked_bc1p_fallback(monkeypatch):
 
 
 # =============================================================================
-# P1.7: Unified 21.6.0 version across Python, Rust, packaging, and installers
+# P1.7: Unified 21.7.0 version across Python, Rust, packaging, and installers
 # =============================================================================
 
-def test_p1_7_unified_version_21_6_0():
+def test_p1_7_unified_version_21_7_0():
     import timechain_config
 
-    assert timechain_config.APP_VERSION == "21.6.0"
+    assert timechain_config.APP_VERSION == "21.7.0"
 
     pyproject_txt = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'version = "21.6.0"' in pyproject_txt
+    assert 'version = "21.7.0"' in pyproject_txt
 
     cargo_txt = (ROOT / "crates" / "veritas_core" / "Cargo.toml").read_text(encoding="utf-8")
-    assert 'version = "21.6.0"' in cargo_txt
+    assert 'version = "21.7.0"' in cargo_txt
 
     lib_rs_txt = (ROOT / "crates" / "veritas_core" / "src" / "lib.rs").read_text(encoding="utf-8")
-    assert 'm.add("__version__", "21.6.0-rust")?' in lib_rs_txt
+    assert 'm.add("__version__", "21.7.0-rust")?' in lib_rs_txt
 
     ps1_txt = (ROOT / "scripts" / "02_build_windows11.ps1").read_text(encoding="utf-8")
-    assert '$BuildVer = "21.6.0"' in ps1_txt
+    assert '$BuildVer = "21.7.0"' in ps1_txt
 
     iss_txt = (ROOT / "scripts" / "06_installer.iss").read_text(encoding="utf-8")
-    assert '#define MyAppVersion "21.6.0"' in iss_txt
+    assert '#define MyAppVersion "21.7.0"' in iss_txt

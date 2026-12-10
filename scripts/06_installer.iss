@@ -1,10 +1,10 @@
 ; ==============================================================================
-; Veritas Timechain Suite (v21.6.0) — Inno Setup 6.3+ / Inno 7
+; Veritas Timechain Suite (v21.7.0) — Inno Setup 6.3+ / Inno 7
 ; Instalator Windows 11 / Windows 10 x64
 ;
 ; Wejscie:  dist\VeritasTimechain\*
 ;           dist\VeritasScreensaver.scr  (opcjonalnie, po 08_build_screensaver.bat)
-; Wyjscie:  dist_installer\VeritasTimechain_Setup_v21.6.0.exe
+; Wyjscie:  dist_installer\VeritasTimechain_Setup_v21.7.0.exe
 ;
 ; Funkcje:
 ;   - Bundle PyInstaller (dual-chain wallet, glass terminal, screensaver hooks)
@@ -16,8 +16,8 @@
 
 #define MyAppName "Veritas Timechain Suite"
 #define MyAppShortName "Veritas Timechain"
-#define MyAppVersion "21.6.0"
-#define MyAppNumericVersion "21.6.0.0"
+#define MyAppVersion "21.7.0"
+#define MyAppNumericVersion "21.7.0.0"
 #define MyAppPublisher "Veritas Protocol Network / Wojciech 'adepthus' Durmaj"
 ; TODO(maintainer): verify that veritas-protocol.network is registered and controlled by the project
 ; before publishing an installer that points users to it. Domain left unchanged on purpose.

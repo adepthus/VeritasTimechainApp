@@ -1074,7 +1074,7 @@ def test_p0_11_packaging_manifest_spec_and_scripts():
 
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     proj = pyproject["project"]
-    assert proj["version"] == "21.6.0"
+    assert proj["version"] == "21.7.0"
     assert proj["license"] == {"text": "Apache-2.0"}
 
     deps = proj["dependencies"]
@@ -1135,11 +1135,11 @@ def test_p0_11_packaging_manifest_spec_and_scripts():
     assert r'"scripts\06_installer.iss"' in bat_text
     assert not re.search(r"(?m)^\s+installer\.iss\s*$", bat_text)
 
-    # Unified 21.6.0 version across build ps1 and installer iss
+    # Unified 21.7.0 version across build ps1 and installer iss
     iss_text = (ROOT / "scripts" / "06_installer.iss").read_text(encoding="utf-8")
-    assert '#define MyAppVersion "21.6.0"' in iss_text
+    assert '#define MyAppVersion "21.7.0"' in iss_text
     ps1_text = (ROOT / "scripts" / "02_build_windows11.ps1").read_text(encoding="utf-8")
-    assert '$BuildVer = "21.6.0"' in ps1_text
+    assert '$BuildVer = "21.7.0"' in ps1_text
 
     # check_frozen_abi.py matches cp39 as well as cp312/cp313
     sys.path.insert(0, str(ROOT / "scripts"))

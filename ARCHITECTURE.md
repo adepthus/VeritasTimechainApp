@@ -1,9 +1,9 @@
 # System Architecture & Cryptographic Engineering Blueprint
-## Veritas Timechain Suite (v21.6.0 Sovereign Edition)
+## Veritas Timechain Suite (v21.7.0 Sovereign Edition)
 
 ```
                      ┌─────────────────────────────────────────────────────────┐
-                     │            VERITAS TIMECHAIN SUITE (v21.6.0)            │
+                     │            VERITAS TIMECHAIN SUITE (v21.7.0)            │
                      │       Sovereign Cryptographic Desktop & Epistemic Node  │
                      └────────────────────────────┬────────────────────────────┘
                                                   │

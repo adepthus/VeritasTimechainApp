@@ -3,7 +3,7 @@
 > *„Veritas est Fundamentum. Bitcoin est Tempus. Prawda dla AI, nie AI jako prawda.”*  
 > — Wojciech „Adepthus” Durmaj, *The Veritas Architecture* (Whitepaper v5)
 
-Wydanie pakietu: `v21.6.0`. Stała w kodzie `VERITAS_PROTOCOL_VERSION` zostaje `v10.3` (warstwa ASMP L3). Veritas rejestruje te bajty, ten klucz i to miejsce na strzale czasu. Równoważności znaczenia ze światem nie liczy.
+Wydanie pakietu: `v21.7.0`. Stała w kodzie `VERITAS_PROTOCOL_VERSION` zostaje `v10.3` (warstwa ASMP L3). Veritas rejestruje te bajty, ten klucz i to miejsce na strzale czasu. Równoważności znaczenia ze światem nie liczy.
 
 Formalna para masy: [`doc/EPISTEMIC_MASS_FORMAL_SPEC.md`](doc/EPISTEMIC_MASS_FORMAL_SPEC.md). Warstwa modułów: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 

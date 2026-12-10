@@ -129,7 +129,7 @@ def _isolated_user_home(tmp_path, monkeypatch):
     # Seed konfiguracji: audio wyłączone (testy widgetów nie odpalają WASAPI),
     # onboarding ukończony (brak kreatora), reszta z defaultów ConfigManagera.
     seed = {
-        "version": "21.5.0",
+        "version": "21.7.0",
         "first_run_completed": True,
         "app_mode": "full",
         "audio_reactive_enabled": False,

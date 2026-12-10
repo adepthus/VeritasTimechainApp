@@ -1,4 +1,4 @@
-# Veritas Timechain Suite (v21.6.0-rust) — Instrukcja Instalacji i Kompilacji RUST
+# Veritas Timechain Suite (v21.7.0-rust) — Instrukcja Instalacji i Kompilacji RUST
 
 Dokument zawiera kompletne instrukcje przygotowania środowiska, kompilacji modułów natywnych Rust (`veritas_core`), instalacji zależności oraz uruchamiania aplikacji.
 

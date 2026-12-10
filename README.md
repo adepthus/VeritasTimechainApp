@@ -1,4 +1,4 @@
-# Veritas Notary Desktop (`veritas-notary-desktop` v21.6.0)
+# Veritas Notary Desktop (`veritas-notary-desktop` v21.7.0)
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Core: veritas-lite 1.2.2](https://img.shields.io/badge/veritas--lite-1.2.2-brightgreen.svg)](https://github.com/adepthus/veritas-lite)
@@ -8,7 +8,7 @@
 **Fail-closed desktop notary and offline proof verifier for files, AI artifacts, and causal audit logs.**  
 Seals bytes locally with `SHA-256` + `BLAKE2b-256`, signs with `BIP-340` Schnorr (hardware wallet / air-gap PSBT by default), and anchors asynchronously via OpenTimestamps / Bitcoin Proof-of-Work into deterministic `.veritas.json` bundles — mitigating silent tampering, post-hoc backdating, and trusted-third-party TSA/cloud lock-in with **zero cloud telemetry**.
 
-![Veritas Notary Desktop v21.6.0 — Layer 3 Sovereign Notary & Optional OpenGL Visual Workbench](doc/media/hero_showcase.png)
+![Veritas Notary Desktop v21.7.0 — Layer 3 Sovereign Notary & Optional OpenGL Visual Workbench](doc/media/hero_showcase.png)
 
 > **Layer 3 Desktop Application** (`python run.py` / portable Windows x64 binary).  
 > **Repository & Release Lineage:** Canonical development and signed binary releases live on **[GitLab (`gitlab.com/adepthus/veritas-notary-desktop`)](https://gitlab.com/adepthus/veritas-notary-desktop)**; **[GitHub (`github.com/adepthus/VeritasTimechainApp`)](https://github.com/adepthus/VeritasTimechainApp)** is a read-only mirror. The desktop application follows its continuous `v21.x` release lineage while delegating Layer 1 cryptographic verification to [`veritas-lite`](https://github.com/adepthus/veritas-lite) (`v1.x`) and keeping the wire/seal protocol constant `VERITAS_PROTOCOL_VERSION = "v10.3"`.  
@@ -19,7 +19,8 @@ Seals bytes locally with `SHA-256` + `BLAKE2b-256`, signs with `BIP-340` Schnorr
 
 ## 30-Second Quickstart & Offline Verification
 
-### Option A: Windows x64 Portable Release (No Python Required)
+### Option A: Latest Published Windows x64 Portable Release (`v21.6.0`, No Python Required)
+*(Pre-release `v21.7.0` source builds locally via `scripts\02_build_windows11.ps1`; the latest published GitLab portable package is `v21.6.0`.)*
 1. Download the `v21.6.0` artifacts from the [GitLab `v21.6.0` Release](https://gitlab.com/adepthus/veritas-notary-desktop/-/releases/v21.6.0) (checksums & notes in [`doc/RELEASE_v21.6.0.md`](doc/RELEASE_v21.6.0.md)):
    - [`VeritasNotaryDesktop-v21.6.0-win64-portable.zip`](https://gitlab.com/adepthus/veritas-notary-desktop/-/releases/v21.6.0/downloads/VeritasNotaryDesktop-v21.6.0-win64-portable.zip) (132.6 MB)
    - [`SHA256SUMS.txt`](https://gitlab.com/adepthus/veritas-notary-desktop/-/releases/v21.6.0/downloads/SHA256SUMS.txt)
@@ -144,6 +145,7 @@ Veritas mitigates these threats by pinning commitments to deterministic hashes, 
 | Whitepaper v5: thermodynamic grounding | [doc/Thermodynamic_Grounding_of_Epistemic_Integrity_v5.md](doc/Thermodynamic_Grounding_of_Epistemic_Integrity_v5.md) |
 | Correspondence & provenance register | [doc/CORRESPONDENCE_AND_PROVENANCE.md](doc/CORRESPONDENCE_AND_PROVENANCE.md) |
 | Exlibris | [doc/EXLIBRIS_BITCOIN.md](doc/EXLIBRIS_BITCOIN.md) |
+| Release notes & verification (`v21.7.0`) | [doc/RELEASE_v21.7.0.md](doc/RELEASE_v21.7.0.md) |
 | Release notes & verification (`v21.6.0`) | [doc/RELEASE_v21.6.0.md](doc/RELEASE_v21.6.0.md) |
 | Build scripts & ABI checks | [scripts/README.md](scripts/README.md) |
 | Polish documentation | [README_PL.md](README_PL.md) |

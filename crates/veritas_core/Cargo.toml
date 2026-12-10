@@ -1,6 +1,6 @@
 [package]
 name = "veritas_core"
-version = "21.6.0"
+version = "21.7.0"
 edition = "2021"
 authors = ["Veritas Protocol Network"]
 description = "High-performance cryptographic, consensus, entropy, and DSP audio core for Veritas Timechain Suite"
