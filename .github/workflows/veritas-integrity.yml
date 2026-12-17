@@ -21,7 +21,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           # TEMP SOAK PIN (2026-12-18..2027-01-03): restore "veritas-lite>=1.2.2,<2.0.0" after PyPI 1.2.2 publish
-          pip install "veritas-lite @ git+https://github.com/adepthus/veritas-lite.git@5e3d278e67b5656a144fd51831116d2fe31557b2"
+          pip install "veritas-lite @ git+https://github.com/adepthus/veritas-lite.git@6d2c8d3f439a31886c1d26dfbc0a5610f28ea4a9"
       - name: Verify CHECK-V1 golden vector passes
         run: python src/veritas_desktop/ai/veritas_check.py test_vectors/check_v1/golden.json
       - name: Verify scalar_truth vector fails closed
