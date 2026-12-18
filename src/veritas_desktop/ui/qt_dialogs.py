@@ -664,7 +664,7 @@ class PyQtSettingsDialog(QDialog):
 
             # Tab 4: Veritas
             if hasattr(self, "hdr_v_wm"):
-                self.hdr_v_wm.setText(f"<b style='color:#38bdf8; font-size:12px;'>{_t('settings.veritas_wm_hdr', default='🛡️ Warstwa L3: Veritas Watermark & Epistemic Seal (ASMP v10.3)')}</b>")
+                self.hdr_v_wm.setText(f"<b style='color:#38bdf8; font-size:12px;'>{_t('settings.veritas_wm_hdr', default='🛡️ Warstwa L3: Veritas Watermark & Epistemic Seal (Veritas v10.3)')}</b>")
             if hasattr(self, "chk_inc_seal"):
                 self.chk_inc_seal.setText(_t("settings.veritas_inc_seal_chk", default="Dołącz Veritas Epistemic Seal do watermarku"))
             if hasattr(self, "chk_always_seal"):
@@ -3065,7 +3065,7 @@ class PyQtSettingsDialog(QDialog):
         gp_lay.addWidget(phil_desc)
         left_col.addWidget(group_phil)
 
-        # 2. Warstwa L3: Veritas Watermark & Epistemic Seal (ASMP v10.3)
+        # 2. Warstwa L3: Veritas Watermark & Epistemic Seal (Veritas v10.3)
         group_v_wm = QFrame(content)
         group_v_wm.setStyleSheet(
             "background-color: rgba(15, 23, 42, 0.75); "
@@ -3076,7 +3076,7 @@ class PyQtSettingsDialog(QDialog):
         gvw_lay.setContentsMargins(12, 10, 12, 10)
         gvw_lay.setSpacing(8)
 
-        self.hdr_v_wm = QLabel("<b style='color:#38bdf8; font-size:12px;'>🛡️ Warstwa L3: Veritas Watermark & Epistemic Seal (ASMP v10.3)</b>")
+        self.hdr_v_wm = QLabel("<b style='color:#38bdf8; font-size:12px;'>🛡️ Warstwa L3: Veritas Watermark & Epistemic Seal (Veritas v10.3)</b>")
         self.hdr_v_wm.setWordWrap(True)
         gvw_lay.addWidget(self.hdr_v_wm)
 

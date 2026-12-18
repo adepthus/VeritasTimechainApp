@@ -1,4 +1,5 @@
 @echo off
+cd /d "%~dp0.."
 chcp 65001 >nul
 title Veritas Timechain Screensaver 256 — Instalator Windows 11
 color 0B

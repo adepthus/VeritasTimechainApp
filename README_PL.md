@@ -226,7 +226,7 @@ W najnowszym wydaniu karta konfiguracji **Veritas** w oknie dialogowym `PyQtSett
 2. **Wprowadziła czytelną architekturę dwukolumnową**:
    - **Lewa Kolumna (Epistemologia & Narzędzia):**
      - Baner z mottem konstytucyjnym: *„Veritas est Fundamentum. Bitcoin est Tempus.”* oraz definicją Dowodu Wcześniejszości (*Proof-of-Anteriority*) i Masy Epistemicznej ($M_E$).
-     - Warstwa L3: Sterowanie Pieczęcią Epistemiczną (ASMP v10.3), przełączniki dołączania do watermarku, pole edycji `Epistemic Tag` oraz karta formuły matematycznej SealID.
+     - Warstwa L3: Sterowanie Pieczęcią Epistemiczną (Veritas v10.3), przełączniki dołączania do watermarku, pole edycji `Epistemic Tag` oraz karta formuły matematycznej SealID.
      - Centrum Notariatu i Narzędzia Dowodowe: szybkie przyciski otwarcia Cyfrowego Biurka Notariusza oraz natychmiastowej weryfikacji dowolnego pliku/pieczęci.
    - **Prawa Kolumna (Szyny Dowodowe):**
      - Warstwa L2-A: OpenTimestamps (agregacja Merkle, URL kalendarza, akcje ręcznej weryfikacji i wysyłki).

@@ -10,10 +10,18 @@ Seals bytes locally with `SHA-256` + `BLAKE2b-256`, signs with `BIP-340` Schnorr
 
 ![Veritas Notary Desktop v21.7.0 — Layer 3 Sovereign Notary & Optional OpenGL Visual Workbench](doc/media/hero_showcase.png)
 
-> **Layer 3 Desktop Application** (`python run.py` / portable Windows x64 binary).  
-> **Repository & Release Lineage:** Canonical development and signed binary releases live on **[GitLab (`gitlab.com/adepthus/veritas-notary-desktop`)](https://gitlab.com/adepthus/veritas-notary-desktop)**; **[GitHub (`github.com/adepthus/VeritasTimechainApp`)](https://github.com/adepthus/VeritasTimechainApp)** is a read-only mirror. The desktop application follows its continuous `v21.x` release lineage while delegating Layer 1 cryptographic verification to [`veritas-lite`](https://github.com/adepthus/veritas-lite) (`v1.x`) and keeping the wire/seal protocol constant `VERITAS_PROTOCOL_VERSION = "v10.3"`.  
-> **Need headless CI gates, Python/MCP pre-execution tool gating, `VERITAS-STREAM-V1` `O(log N)` stream proofs, or optional FIPS 205 `[pqc]` hybrid verification?** Use the standalone **Layer 1** core library **[`veritas-lite >= 1.2.2`](https://github.com/adepthus/veritas-lite)** ([GitLab mirror](https://gitlab.com/adepthus/veritas-lite), Apache-2.0, single core dependency `embit`).  
+> **Layer 3 Desktop Application** (`python run.py` / portable Windows x64 binary) — optional human-operated companion to the lightweight headless core **[`veritas-lite >= 1.2.2`](https://github.com/adepthus/veritas-lite)** (`embit` only, Apache-2.0).  
+> **Where to contribute:** Code mirrors between [GitLab (`veritas-notary-desktop`)](https://gitlab.com/adepthus/veritas-notary-desktop) (signed binary releases) and [GitHub (`VeritasTimechainApp`)](https://github.com/adepthus/VeritasTimechainApp).  
 > License: **Apache-2.0** (code + Rust core; [LICENSE](LICENSE), [NOTICE](NOTICE)) · **CC-BY-4.0** (documentation under `doc/`).
+
+### Version & Compatibility Matrix
+
+| Component | Current Version | Role |
+|---|---|---|
+| **Desktop source (`main`)** | `v21.7.0` (pre-release) | Layer 3 GUI + HWI/Air-Gap PSBT + optional OpenGL workbench |
+| **Latest published Windows portable `.zip`** | `v21.6.0` (GitLab Release) | Bundles `veritas-lite 1.1.3` (12/12 self-test OK) |
+| **Headless Core (`veritas-lite`)** | `>= 1.2.2` | Layer 1 verification, `VeritasToolGate`, `VERITAS-STREAM-V1`, optional `[pqc]` FIPS 205 |
+| **Legacy Seal Constant (`VERITAS_PROTOCOL_VERSION`)** | `"v10.3"` | Internal wire/watermark seal identifier (distinct from package version; zero Qualia/THI in `veritas-lite`) |
 
 ---
 
@@ -46,12 +54,14 @@ python run.py              # Launches Notary Desktop
 ```
 
 ### Option C: CLI Seal & Fail-Closed Verify (Offline, Zero Broadcast)
+Requires `veritas-lite` installed (included via `pip install -r requirements-core.txt`):
 ```bash
-# 1. Seal a local file into a canonical veritas_ai_bundle_v1 JSON
-python -c "import os; from veritas_ai_bundle import build_ai_bundle, write_ai_bundle; os.makedirs('demo_agent', exist_ok=True); open('demo_agent/note.txt','wb').write(b'sealed bytes\n'); print(write_ai_bundle(build_ai_bundle(content_path='demo_agent/note.txt', ai_claim=''), 'demo_agent/bundle.json'))"
+# 1. Create a sample artifact and seal it into a canonical veritas_ai_bundle_v1 JSON
+python -c "import os; os.makedirs('demo_agent', exist_ok=True); open('demo_agent/note.txt','wb').write(b'sealed bytes\n')"
+veritas-lite bundle --content demo_agent/note.txt --out demo_agent/bundle.json
 
 # 2. Fail-closed verification (exit 0 + OK iff bytes & canonical epistemic mass match; flip 1 byte -> non-zero FAIL)
-python veritas_ai_verify.py demo_agent/bundle.json --content demo_agent/note.txt --require-canonical-mass
+veritas-lite verify demo_agent/bundle.json --content demo_agent/note.txt --require-canonical-mass
 ```
 
 <details>
@@ -59,11 +69,14 @@ python veritas_ai_verify.py demo_agent/bundle.json --content demo_agent/note.txt
 
 ```bash
 # Append a local causal step (genesis parent = 64 zero hex digits; starts strictly at UNVERIFIED)
-python -c "from veritas_iteration_loop import advance, verify_chain, sha256_hex; s=advance([], hypothesis='These bytes are the step.', falsifier='A second hash differs.', input_sha256=sha256_hex('in'), procedure_sha256=sha256_hex('proc'), output_sha256=sha256_hex('out')); print(s.verifiability, verify_chain([s]))"
+veritas-lite step \
+  --hypothesis "These bytes are the step." \
+  --falsifier "A second hash differs." \
+  --input-text "in" --procedure-text "proc" --output-text "out"
 
 # Narrow second-machine CHECK-V1 profile (refuses any scalar presented as truth)
-python -c "import hashlib, json; from veritas_engine import generate_blake2b_seal_id; raw=open('demo_agent/note.txt','rb').read(); sha=hashlib.sha256(raw).hexdigest(); doc=json.load(open('demo_agent/bundle.json', encoding='utf-8')); doc['profile']='CHECK-V1'; doc['content_utf8']=raw.decode('utf-8'); doc['seal']={'seal_id': generate_blake2b_seal_id(0, sha, '', 'step'), 'height_a': 0, 'hash_a': sha, 'glyph': '', 'epistemic_tag': 'step'}; json.dump(doc, open('demo_agent/check.json','w', encoding='utf-8')); open('demo_agent/check.json','a', encoding='utf-8').write('\n')"
-python veritas_check.py demo_agent/check.json
+python -c "import hashlib, json; from veritas_lite.veritas_engine import generate_blake2b_seal_id; raw=open('demo_agent/note.txt','rb').read(); sha=hashlib.sha256(raw).hexdigest(); doc=json.load(open('demo_agent/bundle.json', encoding='utf-8')); doc['profile']='CHECK-V1'; doc['content_utf8']=raw.decode('utf-8'); doc['seal']={'seal_id': generate_blake2b_seal_id(0, sha, '', 'step'), 'height_a': 0, 'hash_a': sha, 'glyph': '', 'epistemic_tag': 'step'}; json.dump(doc, open('demo_agent/check.json','w', encoding='utf-8')); open('demo_agent/check.json','a', encoding='utf-8').write('\n')"
+python src/veritas_desktop/ai/veritas_check.py demo_agent/check.json
 ```
 
 </details>
@@ -128,7 +141,7 @@ Veritas mitigates these threats by pinning commitments to deterministic hashes, 
 | Optional OpenGL shader workbench & screensaver | `src/veritas_desktop/workbench/` (`shader_presets.py`, `shader_visualizer.py`, `screensaver.py`) |
 | Native Rust OpenTimestamps & crypto core | `crates/veritas_core` |
 | Test suite (`pytest`, auto-discovered via `pyproject.toml`) | [`tests/`](tests/) |
-| Canonical Windows build & packaging scripts (root `.bat`/`.ps1` delegate here; `build_all.sh` / `setup_rust.sh` for Linux/macOS) | [`scripts/`](scripts/README.md) |
+| Canonical Windows build & packaging scripts (incl. `install_screensaver_win11.cmd`; root keeps `run.py`, `timechain.spec`, `celtic_knot.*`, and shim launchers required by PyInstaller/Inno Setup) | [`scripts/`](scripts/README.md) |
 
 ---
 
