@@ -82,9 +82,14 @@ pub fn generate_deterministic_seal_id(
 }
 
 /// scriptPubKey OP_RETURN zgodny ze standardem 83 B:
-/// len <= 75 → 6a <len> <data>; 76..=80 → 6a 4c <len> <data>; > 80 → błąd (bez obcinania).
+/// 1..=75 → 6a <len> <data>; 76..=80 → 6a 4c <len> <data>; 0 lub > 80 → błąd (bez pustego 6a00 i bez obcinania).
 pub fn build_op_return_script(payload: &[u8]) -> Result<Vec<u8>, String> {
     let len = payload.len();
+    if len == 0 {
+        return Err(
+            "OP_RETURN payload cannot be empty (requires 1..80 bytes).".to_string()
+        );
+    }
     if len > OP_RETURN_MAX_DATA_BYTES {
         return Err(format!(
             "OP_RETURN payload too large: {} bytes (max {}; scriptPubKey max {} B)",
@@ -168,7 +173,9 @@ mod tests {
 
     #[test]
     fn op_return_len_0() {
-        assert_eq!(build_op_return_script(&[]).unwrap(), vec![0x6a, 0x00]);
+        let err = build_op_return_script(&[]).unwrap_err();
+        assert!(err.contains("empty"));
+        assert_eq!(build_op_return_script(&[0x42]).unwrap(), vec![0x6a, 0x01, 0x42]);
     }
 
     #[test]

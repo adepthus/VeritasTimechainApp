@@ -41,8 +41,12 @@ except ImportError:
     # Fallback standalone: jeśli veritas_engine.py nie jest dostępny w PATH
     def build_op_return_script(payload_bytes: bytes) -> bytes:
         """Standalone fallback — identyczna logika jak veritas_engine.build_op_return_script."""
+        if not isinstance(payload_bytes, (bytes, bytearray)):
+            raise TypeError(f"OP_RETURN payload must be bytes, got {type(payload_bytes).__name__}")
         payload_bytes = bytes(payload_bytes)
         length = len(payload_bytes)
+        if length == 0:
+            raise ValueError("OP_RETURN payload cannot be empty (requires 1..80 bytes).")
         if length > 80:
             raise ValueError(
                 f"OP_RETURN payload too large: {length} bytes (max 80). "

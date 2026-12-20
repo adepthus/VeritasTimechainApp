@@ -58,6 +58,10 @@ class TestRustCoreIntegration(unittest.TestCase):
         self.assertEqual(script[1], len(b"VeritasAnchor"))
         self.assertEqual(bytes(script[2:]), b"VeritasAnchor")
 
+        # Empty payload (0 bytes) must be rejected (canonical 1..80 B rule)
+        with self.assertRaises(ValueError):
+            vc.build_op_return_script(b"")
+
         # Exceed limit (>80 bytes)
         with self.assertRaises(Exception):
             vc.build_op_return_script(b"A" * 81)

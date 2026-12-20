@@ -30,7 +30,7 @@ def _builders():
 
 
 @pytest.mark.parametrize("length,prefix", [
-    (0, bytes([0x6a, 0x00])),
+    (1, bytes([0x6a, 1])),
     (75, bytes([0x6a, 75])),
     (76, bytes([0x6a, 0x4c, 76])),
     (80, bytes([0x6a, 0x4c, 80])),
@@ -41,6 +41,23 @@ def test_opreturn_valid_lengths_all_builders(length, prefix):
         script = build(payload)
         assert script == prefix + payload, name
         assert len(script) <= OPRETURN_MAX_SCRIPT_BYTES, name
+
+
+def test_opreturn_empty_payload_rejected_all_builders(monkeypatch):
+    import veritas_engine as _ve
+    from timestamp_engine import generate_opreturn_psbt
+
+    for name, build in _builders():
+        with pytest.raises(ValueError, match="empty"):
+            build(b"")
+
+    # Force pure-Python veritas-lite fallback (exact GitHub Actions CI path without veritas_core.pyd)
+    monkeypatch.setattr(_ve, "_veritas_core_rs", None)
+    with pytest.raises(ValueError, match="empty"):
+        _ve.build_op_return_script(b"")
+
+    with pytest.raises(ValueError):
+        generate_opreturn_psbt("")
 
 
 def test_opreturn_80_bytes_is_exactly_83_byte_script():
