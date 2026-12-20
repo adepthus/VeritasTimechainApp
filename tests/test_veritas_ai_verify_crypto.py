@@ -88,7 +88,7 @@ def test_deterministic_seal_id_recomputed(content):
 
 
 def test_require_signature_flag(content, tmp_path):
-    b = build_ai_bundle(content_path=str(content), seal={"seal_id": "local-smoke"})
+    b = build_ai_bundle(content_path=str(content))
     path = tmp_path / "b.json"
     path.write_text(json.dumps(b), encoding="utf-8")
     assert verify_main([str(path), "--content", str(content)]) == 0

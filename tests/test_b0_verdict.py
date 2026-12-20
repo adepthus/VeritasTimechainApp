@@ -203,7 +203,6 @@ def test_cold_path_bundle_verify_manifest_gate(tmp_path):
     content.write_text("veritas cold path\n", encoding="utf-8")
     bundle = build_ai_bundle(
         content_path=str(content),
-        seal={"seal_id": "local-smoke", "height_a": 0, "height_b": 0, "hash_a": "", "hash_b": ""},
         ai_claim="integrity only",
     )
     bundle_path = tmp_path / "bundle.json"
