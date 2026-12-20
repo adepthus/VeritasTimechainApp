@@ -62,7 +62,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip setuptools wheel
           # TEMP SOAK PIN (2026-12-18..2027-01-03): restore "veritas-lite>=1.2.2,<2.0.0" after PyPI 1.2.2 publish
-          pip install "veritas-lite @ git+https://github.com/adepthus/veritas-lite.git@e4ed6a327a7bf1361285b8df6ec7ca68e57d8c5f"
+          pip install "veritas-lite @ git+https://github.com/adepthus/veritas-lite.git@ef362abc7d76dc3053da39a01747279bf0f58e5a"
           pip install pytest pytest-mock PyQt5 Pillow cryptography embit keyring requests qrcode[pil] numpy screeninfo msgpack reportlab
 
       - name: Run Pytest Suite (Headless Offscreen)
