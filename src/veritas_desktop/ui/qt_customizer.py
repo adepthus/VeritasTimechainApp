@@ -256,7 +256,7 @@ class LiveCustomizerDialog(QDialog):
             ("hud_show_dual_chain", "Dwa łańcuchy w 1 linii (XTB && BTC)"),
             ("hud_show_blockheight", "Pojedynczy Blok (BLOCK: #######)"),
             ("hud_show_glyph", "Aktywny Glyph (GLYPH: ...)"),
-            ("hud_show_seal", "Pieczęć ASMP Seal ID (SEAL: 0x...)"),
+            ("hud_show_seal", "Pieczęć Veritas Seal ID (SEAL: 0x...)"),
             ("hud_show_pyblock_price", "Cena BTC (L1-B) && Sats/$"),
             ("hud_show_price_blake2b", "Katalog PyBLØCK (sats/XBT) — nie cena szyny XTB"),
             ("hud_show_price_xtb", "Cena XTB (BTCB2/USDT)"),

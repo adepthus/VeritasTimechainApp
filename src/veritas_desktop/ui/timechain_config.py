@@ -1248,7 +1248,7 @@ class ConfigManager:
         """Wszystkie znane lokalizacje .TimechainWidget (APPDATA i katalog domowy) + identities/ + audit_trail/ + PSBT."""
         bases = [os.path.dirname(os.path.abspath(self.config_path))]
         appdata = os.getenv('APPDATA')
-        if appdata:
+        if appdata and os.path.isabs(appdata):
             bases.append(os.path.join(appdata, ".TimechainWidget"))
         bases.append(os.path.join(os.path.expanduser("~"), ".TimechainWidget"))
         try:

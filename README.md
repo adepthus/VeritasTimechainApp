@@ -75,7 +75,27 @@ veritas-lite step \
   --input-text "in" --procedure-text "proc" --output-text "out"
 
 # Narrow second-machine CHECK-V1 profile (refuses any scalar presented as truth)
-python -c "import hashlib, json; from veritas_lite.veritas_engine import generate_blake2b_seal_id; raw=open('demo_agent/note.txt','rb').read(); sha=hashlib.sha256(raw).hexdigest(); doc=json.load(open('demo_agent/bundle.json', encoding='utf-8')); doc['profile']='CHECK-V1'; doc['content_utf8']=raw.decode('utf-8'); doc['seal']={'seal_id': generate_blake2b_seal_id(0, sha, '', 'step'), 'height_a': 0, 'hash_a': sha, 'glyph': '', 'epistemic_tag': 'step'}; json.dump(doc, open('demo_agent/check.json','w', encoding='utf-8')); open('demo_agent/check.json','a', encoding='utf-8').write('\n')"
+python - <<'PY'
+import hashlib, json
+from veritas_lite.veritas_engine import generate_blake2b_seal_id
+with open("demo_agent/note.txt", "rb") as f:
+    raw = f.read()
+sha = hashlib.sha256(raw).hexdigest()
+with open("demo_agent/bundle.json", encoding="utf-8") as f:
+    doc = json.load(f)
+doc["profile"] = "CHECK-V1"
+doc["content_utf8"] = raw.decode("utf-8")
+doc["seal"] = {
+    "seal_id": generate_blake2b_seal_id(0, sha, "", "step"),
+    "height_a": 0,
+    "hash_a": sha,
+    "glyph": "",
+    "epistemic_tag": "step",
+}
+with open("demo_agent/check.json", "w", encoding="utf-8") as f:
+    json.dump(doc, f)
+    f.write("\n")
+PY
 python src/veritas_desktop/ai/veritas_check.py demo_agent/check.json
 ```
 
