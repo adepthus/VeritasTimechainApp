@@ -3,6 +3,10 @@ import os
 import sys
 
 if getattr(sys, "frozen", False):
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
     meipass = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
     for sub in (
         os.path.join("PyQt5", "Qt5", "plugins"),

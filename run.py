@@ -10,7 +10,16 @@ import os
 import sys
 
 
+def _ensure_std_streams() -> None:
+    """Bind None stdout/stderr to os.devnull in consoleless (windowed) Windows EXEs."""
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
+
 def _prepare_environment() -> None:
+    _ensure_std_streams()
     if getattr(sys, "frozen", False):
         base = os.path.dirname(sys.executable)
         os.chdir(base)
@@ -51,7 +60,13 @@ def _prepare_environment() -> None:
 def _run_selftest() -> int:
     from veritas_desktop.ui.dependency_probe import run_selftest
     ok, report = run_selftest()
-    sys.stdout.write(report)
+    stream = sys.stdout
+    if stream is not None:
+        try:
+            stream.write(report)
+            stream.flush()
+        except OSError:
+            pass
     return 0 if ok else 1
 
 

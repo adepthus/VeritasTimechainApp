@@ -61,3 +61,23 @@ def test_core_requirements_has_embit_pyqt():
     assert "embit" in src
     assert "PyQt5" in src
     assert "Pillow" in src
+
+
+def test_run_selftest_survives_windowed_none_stdout_stderr(monkeypatch):
+    """Regression: PyInstaller console=False EXEs launched by Inno Setup have sys.stdout/sys.stderr == None."""
+    import sys
+    import run as run_mod
+    import veritas_desktop.ui.dependency_probe as probe_mod
+
+    monkeypatch.setattr(probe_mod, "run_selftest", lambda: (True, "Selftest OK (12 modułów).\n"))
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+
+    assert run_mod._run_selftest() == 0
+
+    run_mod._ensure_std_streams()
+    assert sys.stdout is not None and sys.stderr is not None
+    sys.stdout.write("noop\n")
+    sys.stderr.write("noop\n")
+    sys.stdout.close()
+    sys.stderr.close()
