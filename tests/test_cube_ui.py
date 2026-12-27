@@ -613,9 +613,9 @@ def test_multichain_symmetric_settings_dialog():
     # Sprawdzamy strukturę podzakładek w karcie Węzły i Łańcuchy
     assert hasattr(dlg, "data_subtabs"), "Karta Węzły i Łańcuchy powinna zawierać data_subtabs"
     assert dlg.data_subtabs.count() == 3, f"Oczekiwano 3 podzakładek, znaleziono: {dlg.data_subtabs.count()}"
-    # Nazewnictwo łańcucha A od snapshotu 8ad38ca: "XTB (Blake2b)" (kod, 7 locales, doc/WP_SUITE);
-    # wcześniej "BITCOIN (B2B — Blake2b)"; łańcuch B: "BTC (SHA-256d)".
-    assert ("XTB" in dlg.data_subtabs.tabText(0)) and ("Blake2b" in dlg.data_subtabs.tabText(0))
+    # Nazewnictwo łańcucha A: "XBT (Blake2b)" (kod, 7 locales, doc/WP_SUITE);
+    # łańcuch B: "BTC (SHA-256d)".
+    assert ("XBT" in dlg.data_subtabs.tabText(0)) and ("Blake2b" in dlg.data_subtabs.tabText(0))
     assert ("BTC" in dlg.data_subtabs.tabText(1)) and ("SHA-256d" in dlg.data_subtabs.tabText(1))
     assert "Tor" in dlg.data_subtabs.tabText(2)
     

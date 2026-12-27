@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Testy weryfikacyjne konfiguracji Dual-Chain:
-Chain A: XTB (Blake2b) / Knots
+Chain A: XBT (Blake2b) / Knots
 Chain B: BTC (SHA-256d) / Bitcoin Core
 """
 import json
@@ -14,9 +14,9 @@ def test_default_config_dual_chain_labels_and_urls(tmp_path):
     """Weryfikacja domyślnych etykiet i URL-i dla obu łańcuchów."""
     cfg = ConfigManager(filename=str(tmp_path / "default_test.json"))
     
-    assert cfg.get("chain_a_name") == "XTB (Blake2b)"
+    assert cfg.get("chain_a_name") == "XBT (Blake2b)"
     assert cfg.get("chain_b_name") == "BTC (SHA-256d)"
-    assert cfg.get("hud_chain_a_label") == "XTB (Blake2b)"
+    assert cfg.get("hud_chain_a_label") == "XBT (Blake2b)"
     assert cfg.get("hud_chain_b_label") == "BTC (SHA-256d)"
     assert cfg.get("chain_a_mempool_url") == "https://mempool.guide"
     assert cfg.get("chain_b_mempool_url") == "https://mempool.space"
@@ -38,15 +38,34 @@ def test_config_migration_legacy_labels(tmp_path):
         json.dump(legacy_data, fp)
         
     cfg = ConfigManager(filename=cfg_file)
-    assert cfg.get("chain_a_name") == "XTB (Blake2b)"
+    assert cfg.get("chain_a_name") == "XBT (Blake2b)"
     assert cfg.get("chain_b_name") == "BTC (SHA-256d)"
-    assert cfg.get("hud_chain_a_label") == "XTB (Blake2b)"
+    assert cfg.get("hud_chain_a_label") == "XBT (Blake2b)"
     assert cfg.get("hud_chain_b_label") == "BTC (SHA-256d)"
     assert "bitcoinpurity.org" not in cfg.get("custom_explorer_tx_template")
 
 
+def test_config_migration_legacy_xtb_to_xbt(tmp_path):
+    """Legacy zapisane etykiety XTB (Blake2b) / 'XTB:' / 'Hash XTB:' migrują automatycznie do XBT."""
+    cfg_file = str(tmp_path / "legacy_xtb_config.json")
+    legacy_data = {
+        "chain_a_name": "XTB (Blake2b)",
+        "hud_chain_a_label": "XTB (Blake2b)",
+        "prompt_line_2": "d MMMM yyyy HH:mm | '₿eattime' @ | 'XTB:' %blockheight%",
+        "prompt_line_3": "'Hash XTB:' %hash%",
+    }
+    with open(cfg_file, "w", encoding="utf-8") as fp:
+        json.dump(legacy_data, fp)
+
+    cfg = ConfigManager(filename=cfg_file)
+    assert cfg.get("chain_a_name") == "XBT (Blake2b)"
+    assert cfg.get("hud_chain_a_label") == "XBT (Blake2b)"
+    assert "'XBT:'" in cfg.get("prompt_line_2")
+    assert "'Hash XBT:'" in cfg.get("prompt_line_3")
+
+
 def test_config_migration_bitcoin_core_short_labels(tmp_path):
-    """BITCOIN/CORE na HUD to stare etykiety: A jest XTB, B jest BTC."""
+    """BITCOIN/CORE na HUD to stare etykiety: A jest XBT, B jest BTC."""
     cfg_file = str(tmp_path / "bitcoin_core_labels.json")
     legacy = {
         "hud_chain_a_label": "BITCOIN",
@@ -58,12 +77,12 @@ def test_config_migration_bitcoin_core_short_labels(tmp_path):
     with open(cfg_file, "w", encoding="utf-8") as fp:
         json.dump(legacy, fp)
     cfg = ConfigManager(filename=cfg_file)
-    assert cfg.get("hud_chain_a_label") == "XTB (Blake2b)"
+    assert cfg.get("hud_chain_a_label") == "XBT (Blake2b)"
     assert cfg.get("hud_chain_b_label") == "BTC (SHA-256d)"
-    assert "XTB:" in cfg.get("prompt_line_2")
+    assert "XBT:" in cfg.get("prompt_line_2")
     assert "'Block:'" not in cfg.get("prompt_line_2")
-    assert cfg.get("prompt_line_3").startswith("'XTB:'")
-    assert "Hash XTB:" in cfg.get("prompt_line_3")
+    assert cfg.get("prompt_line_3").startswith("'XBT:'")
+    assert "Hash XBT:" in cfg.get("prompt_line_3")
     assert "L1-B" not in cfg.get("prompt_line_5")
     assert "BTC:" in cfg.get("prompt_line_5")
 

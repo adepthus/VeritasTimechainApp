@@ -114,10 +114,10 @@ def test_shader_stamp_texture_reflects_live_mutations_and_no_stale_defaults(qapp
         assert glw.update_stamp_texture() is True
         live_blob = "\n".join([glw._last_stamp_subtitle, *glw._last_stamp_items])
         assert "BTC #979,250" in glw._last_stamp_subtitle
-        assert "XTB #985,100" in glw._last_stamp_subtitle
+        assert "XBT #985,100" in glw._last_stamp_subtitle
         assert "$92,500" in live_blob
         assert "1,081" in live_blob
-        assert "XTB $615.42" in live_blob
+        assert "XBT $615.42" in live_blob
         assert "73,210 TXS" in live_blob
         assert "14.0 sat/vB" in live_blob
         assert "0x1234567890abcdef" in live_blob

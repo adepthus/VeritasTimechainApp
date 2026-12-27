@@ -93,9 +93,8 @@ def test_b2b_codification_in_dialog_and_locales(app):
     # Sprawdzamy etykietę podzakładki łańcucha A w tab 3
     assert hasattr(dlg, "data_subtabs")
     tab_text_a = dlg.data_subtabs.tabText(0)
-    # Nazewnictwo łańcucha A od snapshotu 8ad38ca: "XTB (Blake2b)" (kod, 7 locales, doc/WP_SUITE);
-    # wcześniej "BITCOIN (B2B — Blake2b)". Test podąża za aktualną, spójną nazwą.
-    assert "XTB" in tab_text_a and "Blake2b" in tab_text_a, f"Oczekiwano 'XTB (Blake2b)' w etykiecie podzakładki A, otrzymano: {tab_text_a}"
+    # Nazewnictwo łańcucha A: "XBT (Blake2b)" (kod, 7 locales, doc/WP_SUITE).
+    assert "XBT" in tab_text_a and "Blake2b" in tab_text_a, f"Oczekiwano 'XBT (Blake2b)' w etykiecie podzakładki A, otrzymano: {tab_text_a}"
 
     # Sprawdzamy wszystkie 7 plików lokalizacyjnych
     locales_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "locales")
@@ -104,7 +103,7 @@ def test_b2b_codification_in_dialog_and_locales(app):
         with open(fpath, "r", encoding="utf-8") as f:
             data = json.load(f)
         subtab_val = data.get("settings.node_subtab_chain_a", "")
-        assert "XTB" in subtab_val and "Blake2b" in subtab_val, f"Brak 'XTB (Blake2b)' w settings.node_subtab_chain_a w {lang}.json"
+        assert "XBT" in subtab_val and "Blake2b" in subtab_val, f"Brak 'XBT (Blake2b)' w settings.node_subtab_chain_a w {lang}.json"
 
 # -------------------------------------------------------------
 # 4. TESTY KOMPLETNOŚCI MANUALU APLIKACJI
@@ -119,7 +118,7 @@ def test_manual_documentation_completeness():
         content = f.read()
 
     # Weryfikacja kluczowych sekcji
-    assert ("XTB (Blake2b)" in content) or ("BITCOIN Blake2b (B2B)" in content)
+    assert ("XBT (Blake2b)" in content) or ("XTB (Blake2b)" in content) or ("BITCOIN Blake2b (B2B)" in content)
     assert "The Carousel" in content
     assert "Voxel Lab" in content
     assert "screensaver.py" in content

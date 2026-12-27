@@ -8,7 +8,7 @@ def test_audit_v2_G1_default_marcanotrades_urls(tmp_path):
     cfg_file = str(tmp_path / "fresh_config.json")
     cfg = ConfigManager(filename=cfg_file)
     
-    assert cfg.get("chain_a_name") == "XTB (Blake2b)"
+    assert cfg.get("chain_a_name") == "XBT (Blake2b)"
     assert cfg.get("chain_a_mempool_url") == "https://mempool.guide"
     
     tx_url = cfg.get_explorer_tx_url("abc123tx")
@@ -33,6 +33,6 @@ def test_audit_v2_G1_migration_from_legacy_bitcoinpurity(tmp_path):
         json.dump(legacy_data, fp)
         
     cfg = ConfigManager(filename=cfg_file)
-    assert cfg.get("chain_a_name") == "XTB (Blake2b)"
+    assert cfg.get("chain_a_name") == "XBT (Blake2b)"
     assert "bitcoinpurity.org" not in cfg.get("custom_explorer_tx_template")
     assert "guide" in cfg.get("custom_explorer_tx_template") or "marcanotrades" in cfg.get("custom_explorer_tx_template")

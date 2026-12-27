@@ -40,12 +40,12 @@ $M_{\text{irreversibility}}$ mierzy wyłącznie **termodynamiczny i kryptoeconom
 
 **Zmienne wejściowe:**
 - $h_{\text{anchor}, B}, h_{\text{tip}, B} \in \mathbb{N}_0$ — wysokość bloku kotwicy i bieżący tip na szynie danych **BTC (L1-B, SHA-256d)**,
-- $h_{\text{anchor}, A}, h_{\text{tip}, A} \in \mathbb{N}_0$ — wysokość bloku kotwicy i bieżący tip na czystej szynie pieniądza **XTB (L1-A, BLAKE2b, `datacarrier=0`)**,
+- $h_{\text{anchor}, A}, h_{\text{tip}, A} \in \mathbb{N}_0$ — wysokość bloku kotwicy i bieżący tip na czystej szynie pieniądza **XBT (L1-A, BLAKE2b, `datacarrier=0`)**,
 - $\Delta h_B = \max(0, h_{\text{tip}, B} - h_{\text{anchor}, B})$ — głębokość potwierdzeń na szynie BTC (`confirmations_btc`),
-- $\Delta h_A = \max(0, h_{\text{tip}, A} - h_{\text{anchor}, A})$ — głębokość potwierdzeń na szynie XTB (`confirmations_xtb`),
-  *(jedyna kanoniczna konwencja: pola `confirmations_btc` / `confirmations_xtb` w paczce i w kodzie niosą $\Delta h$; kotwica w bloku tipu ma $\Delta h = 0$, a tip poniżej kotwicy daje $\Delta h = 0$ bez wyjątku. Pole `confirmations` z Bitcoin Core RPC, równe $\Delta h + 1$, jest przeliczane na $\Delta h$; `depth_convention = "delta_h = max(0, h_tip - h_anchor)"`)*,
-- $\mathbb{I}_{\text{dual}} \in \{0, 1\}$ — indykator trybu **Dual-Rail Finality („Ostatnia Wersja”)**: równy $1$ wtedy i tylko wtedy, gdy zobowiązanie opłacono równolegle z dwóch niezależnych, po-podziałowych (post-split) wyjść UTXO na L1-B (`NOTARY`, sighash `0x00`, `OP_RETURN` $\le 83\text{ B}$) i L1-A (`PROTECT`, sighash `0x21`, `datacarrier=0`) pod tym samym kluczem BIP-86 (`m/86'/0'/0'`),
-- $F_{\text{sats}} = F_{\text{BTC}} + F_{\text{XTB}} \ge 0$ — łączna uiszczona opłata górnicza w satoshi (`fee_sats`),
+- $\Delta h_A = \max(0, h_{\text{tip}, A} - h_{\text{anchor}, A})$ — głębokość potwierdzeń na szynie XBT (`confirmations_xbt`, legacy alias odczytu `confirmations_xtb`),
+  *(jedyna kanoniczna konwencja: pola `confirmations_btc` / `confirmations_xbt` w paczce i w kodzie niosą $\Delta h$; kotwica w bloku tipu ma $\Delta h = 0$, a tip poniżej kotwicy daje $\Delta h = 0$ bez wyjątku. Pole `confirmations` z Bitcoin Core RPC, równe $\Delta h + 1$, jest przeliczane na $\Delta h$; `depth_convention = "delta_h = max(0, h_tip - h_anchor)"`)*,
+- $\mathbb{I}_{\text{dual}} \in \{0, 1\}$ — indykator trybu **Dual-Rail Finality („Ostatnia Wersja”)**: równy $1$ wtedy i tylko wtedy, gdy zobowiązanie opłacono równolegle z dwóch niezależnych, po-podziałowych (post-split) wyjść UTXO na L1-B (`NOTARY`, sighash `0x00`, `OP_RETURN` $\le 83\text{ B}$) i L1-A (`PROTECT`, sighash `0x21`, `datacarrier=0`, opcjonalnie BIP-341 Taproot Silent Commitment `XBT-P2C-v1` o `0 B` danych on-chain) pod tym samym kluczem BIP-86 (`m/86'/0'/0'`),
+- $F_{\text{sats}} = F_{\text{BTC}} + F_{\text{XBT}} \ge 0$ — łączna uiszczona opłata górnicza w satoshi (`fee_sats`),
 - $B_{\text{sats}} \ge 0$ — wielkość kaucji wierności (*Fidelity Bond* Taproot) w satoshi (`fidelity_bond_sats`).
 
 **Jawny wzór obliczeniowy (warstwa L3 w `veritas_engine.compute_irreversibility_mass`):**
@@ -55,7 +55,7 @@ $$M_{\text{irreversibility}}\bigl(\Delta h_B, \Delta h_A, \mathbb{I}_{\text{dual
 gdzie poszczególne wyrazy mają postać:
 1. **Składowa głębokości PoW ($W_{\text{depth}}$):**
    $$W_{\text{depth}} = \ln\bigl(1 + \Delta h_B\bigr) + \mathbb{I}_{\text{dual}} \cdot \ln\bigl(1 + \Delta h_A\bigr)$$
-   *(dla pojedynczej kotwicy na XTB bez BTC dopuszcza się symetrycznie $\ln(1 + \Delta h_A)$)*,
+   *(dla pojedynczej kotwicy na XBT bez BTC dopuszcza się symetrycznie $\ln(1 + \Delta h_A)$)*,
 2. **Składowa opłaty transakcyjnej ($W_{\text{fee}}$):**
    $$W_{\text{fee}} = 0.25 \cdot \ln\left(1 + \frac{F_{\text{sats}}}{1000}\right)$$
 3. **Składowa kaucji wierności ($W_{\text{bond}}$):**
@@ -170,7 +170,7 @@ Każda paczka `veritas_ai_bundle_v1` zawiera słownik `"epistemic_mass"` jawnie 
     "params_version": "irreversibility_params_v1",
     "depth_convention": "delta_h = max(0, h_tip - h_anchor)",
     "confirmations_btc": 144,
-    "confirmations_xtb": 144,
+    "confirmations_xbt": 144,
     "dual_rail_final": true,
     "fee_sats": 4242,
     "fidelity_bond_sats": 1000000,
@@ -193,7 +193,7 @@ Dla stanu `UNVERIFIED` (niezależnie od tego, jak wysoka jest wartość $M_{\tex
 
 ```text
 EPISTEMIC MASS M_E = (M_irreversibility, M_verifiability):
-  [1] M_irreversibility : 12.8451 (dh_btc=144, dh_xtb=144, dual_rail_final=True, fee=4242 sats, bond=1000000 sats, params=irreversibility_params_v1)
+  [1] M_irreversibility : 12.8451 (dh_btc=144, dh_xbt=144, dual_rail_final=True, fee=4242 sats, bond=1000000 sats, params=irreversibility_params_v1)
       -> Mierzy wyłącznie koszt rewizji publicznego zobowiązania (PoW + koszt ekonomiczny); indeks porządkujący, nie jednostka fizyczna.
   [2] M_verifiability   : UNVERIFIED (mechanism=none, evidence_ref=none)
       -> UWAGA / OSTRZEŻENIE: UNVERIFIED CONTENT: PoW anchor proves commitment irreversibility only, not semantic truth.
@@ -203,7 +203,7 @@ Dla stanu `SETTLED_BY_ORACLE` lub `SETTLED_BY_CONSENSUS`:
 
 ```text
 EPISTEMIC MASS M_E = (M_irreversibility, M_verifiability):
-  [1] M_irreversibility : 12.8451 (dh_btc=144, dh_xtb=144, dual_rail_final=True, fee=4242 sats, bond=1000000 sats, params=irreversibility_params_v1)
+  [1] M_irreversibility : 12.8451 (dh_btc=144, dh_xbt=144, dual_rail_final=True, fee=4242 sats, bond=1000000 sats, params=irreversibility_params_v1)
       -> Mierzy wyłącznie koszt rewizji publicznego zobowiązania (PoW + koszt ekonomiczny); indeks porządkujący, nie jednostka fizyczna.
   [2] M_verifiability   : SETTLED_BY_ORACLE (mechanism=bitvm_fraud_proof, evidence_ref=9f8e...1a2b)
       -> Status zewnętrznego mechanizmu: DEPENDENT ON EXTERNAL MECHANISM (SETTLED_BY_ORACLE): ... EXTERNAL TRUST: settlement depends on external mechanism bitvm_fraud_proof. verifiability_evidence v1 checks syntax and claimant self-certification only; it does not authorize verifiers or prevent collusion between non-claimant parties.
@@ -239,7 +239,7 @@ W kodzie, interfejsie użytkownika, dokumentacji technicznej i materiałach publ
 |---|---|
 | „Więcej bloków = większa prawda twierdzenia” | „Więcej bloków = wyższy koszt rewizji zobowiązania ($M_{\text{irreversibility}}$); prawdziwość treści zależy od zewnętrznego mechanizmu ($M_{\text{verifiability}}$).” |
 | „Proof-of-Work dowodzi prawdziwości dokumentu” | „Proof-of-Work dowodzi wcześniejszości, integralności skrótu i nieodwracalności publicznego zobowiązania.” |
-| „Ostatnia Wersja (Dual-Rail Finality) gwarantuje, że treść jest prawdziwa” | „Ostatnia Wersja (Dual-Rail Finality) dowodzi równoległego kosztu na obu narządach (BTC + XTB) pod jednym kluczem BIP-86, maksymalizując $M_{\text{irreversibility}}$, przy stanie treści `UNVERIFIED` do czasu zewnętrznej weryfikacji.” |
+| „Ostatnia Wersja (Dual-Rail Finality) gwarantuje, że treść jest prawdziwa” | „Ostatnia Wersja (Dual-Rail Finality) dowodzi równoległego kosztu na obu narządach (BTC + XBT) pod jednym kluczem BIP-86, maksymalizując $M_{\text{irreversibility}}$, przy stanie treści `UNVERIFIED` do czasu zewnętrznej weryfikacji.” |
 | „Fidelity Bond czyni informację prawdziwą” | „Fidelity Bond podnosi koszt ekonomiczny fałszywego zobowiązania ($M_{\text{irreversibility}}$). W kodzie jest to pole `fidelity_bond_sats`, nie skrypt slashingu.” |
 | Prezentowanie pojedynczej liczby `M_E = 0.95` jako „wskaźnika prawdy” | Prezentowanie pary $\mathcal{M}_E = (M_{\text{irreversibility}}, M_{\text{verifiability}})$ z jawnym statusem weryfikowalności (`UNVERIFIED` / `CHALLENGED` / `SETTLED_*`). |
 

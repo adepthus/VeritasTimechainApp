@@ -61,7 +61,7 @@ def double_sha256(data: bytes) -> bytes:
     return hashlib.sha256(hashlib.sha256(data).digest()).digest()
 
 
-# ── Nagłówki bloków: BTC/legacy (80 B, SHA-256d) i XTB header v2 (164 B, BLAKE2b) ──
+# ── Nagłówki bloków: BTC/legacy (80 B, SHA-256d) i XBT header v2 (164 B, BLAKE2b) ──
 # Źródło: bitcoinknots/bitcoin 29.x-knots, src/primitives/block.{h,cpp} (CBlockHeader::GetHash),
 # wektory: src/test/data/block_header_v2.json (kopia w test_vectors/).
 HEADER_V1_LEN = 80
@@ -150,7 +150,7 @@ def blake2b_v2_header_hash(header: bytes) -> str:
 
 
 def block_header_hash_hex(header: bytes) -> str:
-    """Hash bloku z surowego nagłówka: 80 B → SHA-256d (BTC / sprzed 961640), 164 B v2 → BLAKE2b (XTB).
+    """Hash bloku z surowego nagłówka: 80 B → SHA-256d (BTC / sprzed 961640), 164 B v2 → BLAKE2b (XBT).
     Każda inna długość albo niespójna flaga v2 → ValueError (bez zgadywania)."""
     n = len(header)
     if n == HEADER_V1_LEN:
@@ -435,7 +435,7 @@ class ElectrumStratumClient:
     def get_tip_header(self, verify_pow: Optional[bool] = None) -> Dict[str, Any]:
         """
         Pobiera najnowszy nagłówek wierzchołka łańcucha (blockchain.headers.subscribe).
-        Hash bloku: 80 B → SHA-256d (BTC), 164 B header v2 → BLAKE2b (XTB). Inna długość → ValueError.
+        Hash bloku: 80 B → SHA-256d (BTC), 164 B header v2 → BLAKE2b (XBT). Inna długość → ValueError.
         Weryfikuje Proof-of-Work (`hash <= target(nBits)`) w trybie fail-closed.
         """
         sub_res = self.request("blockchain.headers.subscribe")

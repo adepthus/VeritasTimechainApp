@@ -72,11 +72,11 @@ Aplikacja desktopowa kontynuuje linię wydań `v21.x`, delegując kryptograficzn
 
 Obie szyny są Bitcoinem. Jeden klucz. Formuła UTXO: **wspólny klucz i wspólna historia sprzed podziału, osobne salda dla nowych wyjść po rozdziale.** Wymiany między szynami nie ma.
 
-| Parametr | L1-A (XTB, pieniądz) | L1-B (BTC, świadek) |
+| Parametr | L1-A (XBT, pieniądz) | L1-B (BTC, świadek) |
 |---|---|---|
-| **Ticker** | **XTB** | **BTC** |
-| **Nazwa w HUD / UI** | **XTB (Blake2b)** | **BTC (SHA-256d)** |
-| **Status architektoniczny** | Czysta szyna pieniądza, bez ładunku danych | Szyna krótkiego świadectwa, nie pliku |
+| **Ticker** | **XBT** | **BTC** |
+| **Nazwa w HUD / UI** | **XBT (Blake2b)** | **BTC (SHA-256d)** |
+| **Status architektoniczny** | Czysta szyna pieniądza, bez ładunku danych (cichy commitment `XBT-P2C-v1`: `0 B` danych on-chain) | Szyna krótkiego świadectwa, nie pliku |
 | **Funkcja celu** | **„Tylko Pieniądz” (Pure UTXO / Money-Only)** | Archiwalny nośnik danych & historia transakcji |
 | **Polityka danych arbitralnych** | `datacarrier=0` (Zero tolerancji dla spamu/NFT) | Dopuszcza `OP_RETURN`, Inscriptions, Runes |
 | **Model zachęt / Wydobycie** | **The Carousel (Non-custodial Solo Pool)** | Tradycyjne scentralizowane pule powiernicze |

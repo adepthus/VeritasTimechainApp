@@ -66,16 +66,16 @@ Veritas treats **two layers of Bitcoin** as one timechain — a symbiotic organi
 
 | Layer | Name in HUD | Consensus / payload | Default mempool |
 |---|---|---|---|
-| **L1-A** | XTB | Money policy. `datacarrier=0`, no `OP_RETURN`. Header hash, when this tree hashes a 164-byte header, is Knots v2: tagged SHA-256, two BLAKE2b-256 passes, and an XOR mask (`electrum_client.blake2b_v2_header_hash`). It is not a plain BLAKE2b of the 164-byte header. Reference notes name Bitcoin Knots and the Shrike wallet for `SIGHASH_UNIFIED` (`0x21`). | `https://mempool.guide` |
+| **L1-A** | XBT | Money policy. `datacarrier=0`, no `OP_RETURN` (optional BIP-341 Taproot Silent Commitment `XBT-P2C-v1`: `0 B` on-chain data, `Q = P + H_TapTweak(x(P) \|\| c)·G`). Header hash, when this tree hashes a 164-byte header, is Knots v2: tagged SHA-256, two BLAKE2b-256 passes, and an XOR mask (`electrum_client.blake2b_v2_header_hash`). It is not a plain BLAKE2b of the 164-byte header. Reference notes name Bitcoin Knots and the Shrike wallet for `SIGHASH_UNIFIED` (`0x21`). | `https://mempool.guide` |
 | **L1-B** | BTC (SHA-256d) | Data policy. Short `OP_RETURN` witness, 1..80 bytes of data, script at most 83 bytes. The chain does not carry the file. | `https://mempool.space` |
 
 **Key architectural axioms:**
 
 1. **Shared Identity — One Seed, Both Chains:** A single BIP-39 mnemonic seed generates identical BIP-86 Taproot keys (`m/86'/0'/0'`) and identical `bc1p...` addresses on both chains. The key derivation layer operates *below* the consensus divergence. See `derivation_paths.py` for canonical paths.
 
-2. **One key, separate post-split balances.** The UTXO rule is: wspólny klucz i wspólna historia sprzed podziału, osobne salda dla nowych wyjść po rozdziale. History before the split is shared. Outputs created after the split are separate balances on XTB and on BTC under the same key. A spend on one rail does not move the other rail's post-split coins. There is no exchange between the rails. Mandatory replay protection is omitted because it would divorce that one key into two assets. A pure value transaction can be valid on both rails when the coins exist there. A transaction with arbitrary data is rejected by the money policy and can be accepted as a short witness on the data rail.
+2. **One key, separate post-split balances.** The UTXO rule is: wspólny klucz i wspólna historia sprzed podziału, osobne salda dla nowych wyjść po rozdziale. History before the split is shared. Outputs created after the split are separate balances on XBT and on BTC under the same key. A spend on one rail does not move the other rail's post-split coins. There is no exchange between the rails. Mandatory replay protection is omitted because it would divorce that one key into two assets. A pure value transaction can be valid on both rails when the coins exist there. A transaction with arbitrary data is rejected by the money policy and can be accepted as a short witness on the data rail.
 
-3. **Natural policy split.** XTB mempool policy is `datacarrier=0` (no `OP_RETURN`). BTC carries the short hash witness. Separation is the mempool policy, not a second coin and not a bridge.
+3. **Natural policy split & zero-data Taproot Silent Commitment (`XBT-P2C-v1`).** XBT mempool policy is `datacarrier=0` (no `OP_RETURN`). Arbitrary data stays off L1-A; when a commitment is bound on XBT, `XBT-P2C-v1` commits via a standard BIP-341 Taproot key tweak (`Q = P + H_TapTweak(x(P) || c)·G`, `scriptPubKey = OP_1 <32B x(Q)>`, `0 B` on-chain data, `PSBT_IN_TAP_MERKLE_ROOT = 0x18`), indistinguishable from a normal Taproot payment. BTC carries the short hash witness. Separation is the mempool policy, not a second coin and not a bridge.
 
 4. **Dual-tip identifier.** `veritas_engine.generate_dual_seal_id()` and `generate_dual_blake2b_seal_id()` fold the two reported tips into one identifier. The 64-bit form (`0x` plus 16 hex) is a truncated digest used to find a commitment. It is not Sybil resistance, and it does not prove that the two chains agree. Comparing that digest with an already trusted header is a constant-time comparison. Trusting the header takes the chain or SPV.
 
@@ -107,7 +107,7 @@ Public mempools stay available as telemetry. **Full sovereignty is only with you
 
 ### Operational irreversibility (`IRREVERSIBILITY_PARAMS_V1`)
 
-`veritas_engine.compute_irreversibility_mass` implements the ordering index. Arguments `confirmations_btc` and `confirmations_xtb` are already \(\Delta h = \max(0, h_{\text{tip}} - h_{\text{anchor}})\). When both an anchor height and a tip height are passed, the function uses that difference and floors it at zero. `veritas_ai_bundle.build_epistemic_mass_section` is what converts a Bitcoin Core RPC `l1.confirmations` count, which includes the anchor block, down to \(\Delta h\) before the call. The design constants live in `veritas_engine.IRREVERSIBILITY_PARAMS_V1` (`params_version = "irreversibility_params_v1"`): \(\gamma(1) = 1.50\), \(\gamma(0) = 1.00\), fee weight \(0.25\) over \(1000\) sats, bond weight \(1.50\) over \(100\,000\) sats. They are not derived from consensus or from an attack model. **Wynik jest indeksem porządkującym, a nie jednostką fizyczną.**
+`veritas_engine.compute_irreversibility_mass` implements the ordering index. Arguments `confirmations_btc` and `confirmations_xbt` (legacy read alias `confirmations_xtb`) are already \(\Delta h = \max(0, h_{\text{tip}} - h_{\text{anchor}})\). When both an anchor height and a tip height are passed, the function uses that difference and floors it at zero. `veritas_ai_bundle.build_epistemic_mass_section` is what converts a Bitcoin Core RPC `l1.confirmations` count, which includes the anchor block, down to \(\Delta h\) before the call. The design constants live in `veritas_engine.IRREVERSIBILITY_PARAMS_V1` (`params_version = "irreversibility_params_v1"`): \(\gamma(1) = 1.50\), \(\gamma(0) = 1.00\), fee weight \(0.25\) over \(1000\) sats, bond weight \(1.50\) over \(100\,000\) sats. They are not derived from consensus or from an attack model. **Wynik jest indeksem porządkującym, a nie jednostką fizyczną.**
 
 $$M_{\text{irreversibility}}\bigl(\Delta h_B, \Delta h_A, \mathbb{I}_{\text{dual}}, F_{\text{sats}}, B_{\text{sats}}\bigr) = \gamma_{\text{rail}}\bigl(\mathbb{I}_{\text{dual}}\bigr) \cdot \Bigl( W_{\text{depth}}\bigl(\Delta h_B, \Delta h_A, \mathbb{I}_{\text{dual}}\bigr) + W_{\text{fee}}\bigl(F_{\text{sats}}\bigr) + W_{\text{bond}}\bigl(B_{\text{sats}}\bigr) \Bigr)$$
 
@@ -117,7 +117,7 @@ $$W_{\text{fee}} = 0.25 \cdot \ln\left(1 + \frac{F_{\text{sats}}}{1000}\right)$$
 
 $$W_{\text{bond}} = 1.50 \cdot \ln\left(1 + \frac{B_{\text{sats}}}{100\,000}\right)$$
 
-\(\gamma_{\text{rail}}(1) = 1.50\) when `dual_rail_final` is set (both rails paid from separate post-split balances). \(\gamma_{\text{rail}}(0) = 1.00\) otherwise. A single XTB anchor with \(\Delta h_B = 0\) still contributes \(\ln(1 + \Delta h_A)\). The logarithmic scale tracks the exponential drop in deep-reorg probability and keeps one capital outlay from replacing accumulated work. Canonical write-up, including the partial derivatives: [`doc/EPISTEMIC_MASS_FORMAL_SPEC.md`](doc/EPISTEMIC_MASS_FORMAL_SPEC.md).
+\(\gamma_{\text{rail}}(1) = 1.50\) when `dual_rail_final` is set (both rails paid from separate post-split balances). \(\gamma_{\text{rail}}(0) = 1.00\) otherwise. A single XBT anchor with \(\Delta h_B = 0\) still contributes \(\ln(1 + \Delta h_A)\). The logarithmic scale tracks the exponential drop in deep-reorg probability and keeps one capital outlay from replacing accumulated work. Canonical write-up, including the partial derivatives: [`doc/EPISTEMIC_MASS_FORMAL_SPEC.md`](doc/EPISTEMIC_MASS_FORMAL_SPEC.md).
 
 ### `verifiability_evidence` v1 and `veritas_ai_bundle_v1`
 
@@ -133,7 +133,7 @@ $$W_{\text{bond}} = 1.50 \cdot \ln\left(1 + \frac{B_{\text{sats}}}{100\,000}\rig
 
 `veritas_ai_verify.py` recomputes hashes from `--content`, checks the bundle shape, and can require a Schnorr signature (`--require-signature`), a dual-rail final section (`--require-dual-rail-final`), or a canonical mass section (`--require-canonical-mass`). A bundle without that section is `LEGACY_NONCANONICAL`. The flag turns that status into `FAIL`. The verifier does not download headers and does not prove that a txid sits in a block. `veritas_ai_receipt.py` writes the same structure as Markdown. `veritas_check.py` accepts one JSON path (profile `CHECK-V1`) and prints `zgodne` or `niezgodne`. A scalar presented as truth is `SCALAR_TRUTH`.
 
-`validate_dual_rail_final_l1` accepts this shape. The two txids are examples of width, not mined transactions. `vout` and `confirmations` travel with the record. That function does not gate them. It does gate distinct 64-hex txids, `sighash`, `fee_sats > 0`, a canonical `OP_RETURN` script on BTC, and `datacarrier: 0` with no `op_return` field on XTB.
+`validate_dual_rail_final_l1` accepts this shape. The two txids are examples of width, not mined transactions. `vout` and `confirmations` travel with the record. That function does not gate them. It does gate distinct 64-hex txids, `sighash`, `fee_sats > 0`, a canonical `OP_RETURN` script on BTC, and `datacarrier: 0` with no `op_return` field on XBT (plus offline verification of optional `p2c` BIP-341 Taproot Silent Commitment). Legacy `xtb_protect` remains readable as an alias when `xbt_protect` is absent.
 
 ```json
 {
@@ -147,7 +147,7 @@ $$W_{\text{bond}} = 1.50 \cdot \ln\left(1 + \frac{B_{\text{sats}}}{100\,000}\rig
     "sighash": "0x00",
     "op_return_hex": "6a0456545301"
   },
-  "xtb_protect": {
+  "xbt_protect": {
     "txid": "2222222222222222222222222222222222222222222222222222222222222222",
     "vout": 0,
     "confirmations": 1,

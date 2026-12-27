@@ -1,6 +1,6 @@
-# Bitcoin Blake2b (XTB) — specyfikacja kanoniczna w Veritas Timechain Suite
+# Bitcoin Blake2b (XBT) — specyfikacja kanoniczna w Veritas Timechain Suite
 
-**Status:** opis stanu kodu (`v21.6.0`). Zasada nadrzędna: *opis ≠ norma* — źródłem prawdy jest kod; ten dokument tylko go streszcza i wskazuje, gdzie czego szukać.
+**Status:** opis stanu kodu (`v21.7.0`). Zasada nadrzędna: *opis ≠ norma* — źródłem prawdy jest kod; ten dokument tylko go streszcza i wskazuje, gdzie czego szukać.
 
 **Oznaczenia:**
 - **[KOD]** — twierdzenie sprawdzone w źródle (podany plik / symbol).
@@ -13,13 +13,13 @@
 
 | | L1-A | L1-B |
 |---|---|---|
-| Ticker / nazwa w UI | **XTB** — „XTB (Blake2b)” | **BTC** — „BTC (SHA-256d)” |
-| Rola w Veritas | szyna pieniądza (UTXO, bez danych) | szyna danych i kotwic (`OP_RETURN`, OTS) |
+| Ticker / nazwa w UI | **XBT** — „XBT (Blake2b)” | **BTC** — „BTC (SHA-256d)” |
+| Rola w Veritas | szyna pieniądza (UTXO, `0 B` danych on-chain; opcjonalny cichy commitment Taproot `XBT-P2C-v1`) | szyna danych i kotwic (`OP_RETURN`, OTS) |
 | Polityka danych | `datacarrier=0` — tx z `OP_RETURN` odrzucana | `OP_RETURN` dozwolony (≤ 80 B danych) |
 | Węzeł referencyjny | Bitcoin Knots `v29.4.1.knots20260508` **[DOC]** | Bitcoin Core **[DOC]** |
 | Domyślny eksplorator | `https://mempool.guide` **[KOD]** `timechain_config.py` (`chain_a_mempool_url`) | `https://mempool.space` **[KOD]** (`chain_b_mempool_url`) |
 
-- **To nie jest swap ani bridge FX.** Suite nie ma i nie może mieć funkcji wymiany XTB↔BTC, wrapped XTB ani „tokena Veritas” **[DOC]** `doc/AGENT_MEMORY_VERITAS.md` (sekcja FORBIDDEN), `.cursor/skills/veritas-handbook/SKILL.md` §2, §7. UI pyta o **intencję**, nie o wybór forka **[KOD]** `dual_chain_wallet.py` (`DualChainIntent`).
+- **To nie jest swap ani bridge FX.** Suite nie ma i nie może mieć funkcji wymiany XBT↔BTC, wrapped XBT ani „tokena Veritas” **[DOC]** `doc/AGENT_MEMORY_VERITAS.md` (sekcja FORBIDDEN), `.cursor/skills/veritas-handbook/SKILL.md` §2, §7. UI pyta o **intencję**, nie o wybór forka **[KOD]** `dual_chain_wallet.py` (`DualChainIntent`).
 - **Kanoniczna zasada UTXO: „wspólny klucz i wspólna historia sprzed podziału, osobne salda dla nowych wyjść po rozdziale”.** Oba tory używają tej samej ścieżki BIP-86 `m/86'/0'/0'` **[DOC]** `SECURITY.md` (skrypt podpisu: `m/86'/0'/0'/0/0` **[KOD]** `sign_and_broadcast.py` `DERIVATION_PATH`). UTXO powstałe przed rozdziałem łańcuchów (wysokość 961640) istnieją na obu torach, natomiast po rozdziale nowe wyjścia (coinbase, przelane lub odseparowane UTXO) tworzą niezależne salda na L1-A i L1-B — „wyciek klucza jest wspólny, salda nie” **[DOC]** `SECURITY.md`. Sformułowanie „organy nad wspólnym UTXO” dotyczy wyłącznie historii sprzed podziału; dla nowych wyjść po rozdziale obowiązuje ścisła rozdzielność sald pod wspólnym kluczem.
 - **Brak obowiązkowej ochrony przed replay.** Zwykła transakcja BIP-341 (sighash `0x00`) jest ważna na obu torach, jeśli wydawane monety istnieją na obu — to cecha modelu, którą preflight każe świadomie potwierdzić (`replay_ack`) w intencji MONEY **[KOD]** `dual_chain_wallet.run_preflight`.
 - **Wysokość aktywacji BLAKE2b:** nagłówek v2 (164 B) z BLAKE2b od wysokości **961640** **[DOC]** `README_PL.md`, `SECURITY.md`, komentarz w `timechain_config.py`. Kod Suite nie zawiera tej stałej ani logiki zależnej od wysokości.
@@ -34,9 +34,9 @@
 | `MONEY` | `BOTH` (Blake2b + Core) | `DEFAULT` (`0x00`) | `replay_ack`; **zakaz** `OP_RETURN` |
 | `NOTARY` | `CORE_ONLY` | `DEFAULT` (`0x00`) | payload 1..80 B UTF-8; przycisk broadcastu na Blake2b zablokowany |
 | `PROTECT` | `BLAKE2B_ONLY` | `UNIFIED` (`0x21`) | słowo potwierdzenia (domyślnie `CHRONIE`); send-to-self; brak `OP_RETURN` |
-| `FINAL` (`WalletIntent.FINAL`) | `DUAL_INDEPENDENT` | `DUAL_FINAL` (`0x00` + `0x21`) | wspólny klucz BIP-86 (`m/86'/0'/0'`); dwa osobne po-podziałowe UTXO/salda (BTC `NOTARY` + XTB `PROTECT`); słowo `OSTATNIA`/`FINAL`; payload 1..80 B |
+| `FINAL` (`WalletIntent.FINAL`) | `DUAL_INDEPENDENT` | `DUAL_FINAL` (`0x00` + `0x21`) | wspólny klucz BIP-86 (`m/86'/0'/0'`); dwa osobne po-podziałowe UTXO/salda (BTC `NOTARY` + XBT `PROTECT`); słowo `OSTATNIA`/`FINAL`; payload 1..80 B |
 
-Eksport PSBT/metadanych (`build_psbt_export_meta`) zawiera `sighash_type`, `sighash_unified_bit`, wybrane wejścia (`pick_coins_for_amount` z `wallet_utxo.py`), resztę i listę torów broadcastu. Suite **nie podpisuje** PROTECT samodzielnie — wymaga signera świadomego UNIFIED (Shrike / HWI z firmware Knots) **[KOD]** `build_unified_sighash_note`.
+Eksport PSBT/metadanych (`build_psbt_export_meta`) zawiera `sighash_type`, `sighash_unified_bit`, wybrane wejścia (`pick_coins_for_amount` z `wallet_utxo.py`), resztę, opcjonalną sekcję `xbt_p2c` (`XBT-P2C-v1`, BIP-341 Taproot Silent Commitment: `Q = P + H_TapTweak(x(P) || c)·G`, `5120<Q>`, `PSBT_IN_TAP_MERKLE_ROOT = 0x18`, `0 B` danych on-chain) i listę torów broadcastu. Suite **nie podpisuje** PROTECT samodzielnie — wymaga signera świadomego UNIFIED (Shrike / HWI z firmware Knots) **[KOD]** `build_unified_sighash_note`.
 
 ### 2a. „Ostatnia Wersja” (Dual-Rail Finality — podwójny wymóg salda i opłaty na obu szynach) **[KOD]** (`dual_chain_wallet.preflight_final_version`, `veritas_ai_bundle.build_dual_rail_final_l1`, `veritas_ai_verify.validate_dual_rail_final_l1`)
 
@@ -44,11 +44,11 @@ Z faktu, że obowiązuje **wspólny klucz i wspólna historia sprzed podziału, 
 
 1. **Tryby pojedynczej szyny (szkice, bieżące notariaty, izolacja monet):**
    - Zwykły zapis dowodowy (`NOTARY`) operuje wyłącznie na szynie **BTC (L1-B)** z `OP_RETURN` (≤ 80 B danych / ≤ 83 B skryptu) i `SIGHASH_DEFAULT (0x00)`.
-   - Izolacja czystego pieniądza (`PROTECT`) operuje wyłącznie na szynie **XTB (L1-A)** z `SIGHASH_UNIFIED_ALL (0x21)` i regułą `datacarrier=0` (brak `OP_RETURN`).
+   - Izolacja czystego pieniądza (`PROTECT`) operuje wyłącznie na szynie **XBT (L1-A)** z `SIGHASH_UNIFIED_ALL (0x21)` i regułą `datacarrier=0` (brak `OP_RETURN`).
 2. **Wymóg „Ostatniej Wersji” (zamknięcie kanoniczne / nadpisanie szkicu wersją ostateczną — *Final Seal*):**
    Aby zapieczętować artefakt, wydanie `Veritas Map` lub publikację Exlibris jako **Ostatnią Wersję**, kurator musi **posiadać aktywne, niezależne saldo na obu szynach po rozdziale oraz opłacić obie szyny równolegle tym samym kluczem BIP-86 (`m/86'/0'/0'`, ten sam `bc1p…` / `taproot_xonly`)**:
    - **Na szynie BTC (L1-B, SHA-256d):** transakcja `NOTARY` z wyjściem `OP_RETURN` (do 83 B skryptu, zawierająca skrót/fingerprint pieczęci) opłacona z salda BTC.
-   - **Na szynie XTB (L1-A, BLAKE2b, `datacarrier=0`):** równoległa transakcja `PROTECT` (send-to-self z `SIGHASH_UNIFIED_ALL 0x21`, **bez** `OP_RETURN`) opłacona z osobnego salda XTB tego samego klucza — stanowiąca czysty dowód kosztu i ciągłości na szynie pieniężnej.
+   - **Na szynie XBT (L1-A, BLAKE2b, `datacarrier=0`):** równoległa transakcja `PROTECT` (send-to-self z `SIGHASH_UNIFIED_ALL 0x21`, **bez** `OP_RETURN`, opcjonalnie ze zobowiązaniem BIP-341 Taproot Silent Commitment `XBT-P2C-v1` o `0 B` danych on-chain) opłacona z osobnego salda XBT tego samego klucza — stanowiąca czysty dowód kosztu i ciągłości na szynie pieniężnej.
 3. **Reprezentacja w pakiecie dowodowym (`veritas_ai_bundle_v1`):**
    Paczka korzysta z istniejących prymitywów podwójnego zakotwiczenia (`veritas_engine.generate_dual_seal_id`, `generate_dual_blake2b_seal_id`, `veritas_ai_bundle.seal_from_proof_dict` **[KOD]**) oraz rozszerza metadane `l1` / `extra.finality`:
    ```json
@@ -60,7 +60,7 @@ Z faktu, że obowiązuje **wspólny klucz i wspólna historia sprzed podziału, 
        "seal_id": "0x...",
        "canonical_seal_id": "blake2b_...",
        "height_a": 962100,
-       "hash_a": "<64-hex tip XTB BLAKE2b>",
+       "hash_a": "<64-hex tip XBT BLAKE2b>",
        "height_b": 952038,
        "hash_b": "<64-hex tip BTC SHA-256d>"
      },
@@ -73,7 +73,7 @@ Z faktu, że obowiązuje **wspólny klucz i wspólna historia sprzed podziału, 
          "op_return_hex": "6a...",
          "fee_sats": 2121
        },
-       "xtb_protect": {
+       "xbt_protect": {
          "txid": "<txid_l1_a>",
          "sighash": "0x21",
          "datacarrier": 0,
@@ -94,7 +94,7 @@ Pełna specyfikacja formalna: [`doc/EPISTEMIC_MASS_FORMAL_SPEC.md`](EPISTEMIC_MA
    - Wcześniejszy blok zwiększa koszt rewizji zobowiązania ($M_{\text{irreversibility}}$), nie zwiększa automatycznie „prawdy” tego zobowiązania.
    - Każde twierdzenie o „prawdzie” musi być jawnie oznaczone jako zależne od zewnętrznego mechanizmu weryfikacji ($M_{\text{verifiability}}$).
 2. **Dekompozycja $\mathcal{M}_E \in [0, \infty) \times \{\texttt{UNVERIFIED}, \texttt{CHALLENGED}, \texttt{SETTLED\_BY\_ORACLE}, \texttt{SETTLED\_BY\_CONSENSUS}\}$:**
-   - **`m_irreversibility`:** funkcja potwierdzeń (`confirmations_btc`, `confirmations_xtb`), flagi `dual_rail_final`, opłaty `fee_sats` i kaucji `fidelity_bond_sats`. Rośnie monotonicznie z głębokością PoW, ale nie zawiera żadnej informacji o prawdziwości treści.
+   - **`m_irreversibility`:** funkcja potwierdzeń (`confirmations_btc`, `confirmations_xbt`, legacy alias `confirmations_xtb`), flagi `dual_rail_final`, opłaty `fee_sats` i kaucji `fidelity_bond_sats`. Rośnie monotonicznie z głębokością PoW, ale nie zawiera żadnej informacji o prawdziwości treści.
    - **`m_verifiability`:** stan zewnętrznej weryfikacji treści. Domyślnie `UNVERIFIED` (z obowiązkowym ostrzeżeniem `UNVERIFIED CONTENT: PoW anchor proves commitment irreversibility only, not semantic truth.`). **Dual-Rail Finality i Fidelity Bond zwiększają wyłącznie `m_irreversibility` i mają zerowy wpływ ($\Delta M_{\text{verifiability}} = 0$) na `m_verifiability`.** Przejście do `SETTLED_BY_ORACLE` lub `SETTLED_BY_CONSENSUS` wymaga niepustych pól `mechanism` i `evidence_ref`.
 
 ---
@@ -130,7 +130,7 @@ Implementacja w trzech miejscach, identyczna logika: `veritas_engine.build_op_re
 
 - Limit to **standardowość** (polityka przekazywania Bitcoin Core: `scriptPubKey` OP_RETURN ≤ 83 B), nie reguła konsensusu.
 - Stałe: `OPRETURN_HARD_LIMIT = 80`, `OPRETURN_MAX_SCRIPT_BYTES = 83` (`veritas_engine.py`); `OP_RETURN_MAX_DATA_BYTES`, `OP_RETURN_MAX_SCRIPT_BYTES` (`consensus.rs`); `MAX_OP_RETURN_BYTES = 80` (`dual_chain_wallet.py`).
-- `OP_RETURN` trafia **tylko** na tor Core (L1-B). Na XTB węzły z `datacarrier=0` odrzucają taką transakcję.
+- `OP_RETURN` trafia **tylko** na tor Core (L1-B). Na XBT węzły z `datacarrier=0` odrzucają taką transakcję; zobowiązanie on-chain bez danych arbitralnych realizuje `XBT-P2C-v1` (BIP-341 Taproot key tweak `5120<Q>`).
 - Testy: `test_opreturn_83b_and_rust_parity.py` (0/75/76/80/81 B, wszystkie buildery), `#[test]` w `consensus.rs`.
 
 ---
@@ -147,14 +147,14 @@ Implementacja w trzech miejscach, identyczna logika: `veritas_engine.build_op_re
 | Ogólna suma P2P | BLAKE2b-256, `person="veritas-p2p"` | `veritas_engine.blake2b_p2p_checksum` |
 | MAC ramek handshake mesh / transkrypt Noise | BLAKE2b (MAC 16 B) | `mesh_transport.py` (`_blake2b_mac`, `_mix_hash`) |
 | Szyfrowanie ramek mesh po handshake | ChaCha20-Poly1305 (AEAD) | `mesh_transport.seal_transport_frame` |
-| Strumieniowa pieczęć (tip XTB) | SHA-256, 16 hex **WIELKIMI**, bez `0x` | `streaming_seal_engine.compute_streaming_seal_id` |
+| Strumieniowa pieczęć (tip XBT) | SHA-256, 16 hex **WIELKIMI**, bez `0x` | `streaming_seal_engine.compute_streaming_seal_id` |
 | Podpis wiadomości | BIP-340 Schnorr nad SHA-256(wiadomość) | `signature_utils.sign_schnorr` / `verify_schnorr` |
 | Łańcuch audytowy | SHA-256 (hash wpisu) | `audit_trail.py` |
 | Hash bloku z Electrum | 80 B → SHA-256d; 164 B header v2 → BLAKE2b (§5a) | `electrum_client.block_header_hash_hex`, `get_tip_header` |
 
-**Ważne:** Suite liczy **hash** bloku z surowego nagłówka (Electrum), ale **nie sprawdza** proof-of-work (porównania z celem `nBits`) ani ciągłości łańcucha nagłówków. Przez RPC hash tipu XTB przychodzi gotowy z własnego węzła Knots (`getbestblockhash`).
+**Ważne:** Suite liczy **hash** bloku z surowego nagłówka (Electrum), ale **nie sprawdza** proof-of-work (porównania z celem `nBits`) ani ciągłości łańcucha nagłówków. Przez RPC hash tipu XBT przychodzi gotowy z własnego węzła Knots (`getbestblockhash`).
 
-### 5a. Hash nagłówka v2 (XTB) **[KOD]**
+### 5a. Hash nagłówka v2 (XBT) **[KOD]**
 
 Implementacja: `electrum_client.blake2b_v2_header_hash`, przepisana z `CBlockHeader::GetHash()` w `bitcoinknots/bitcoin` (gałąź `29.x-knots`, `src/primitives/block.cpp`; PR #359). Zgodność potwierdzają **oficjalne wektory Knots** `src/test/data/block_header_v2.json` (kopia: `test_vectors/knots_block_header_v2.json`; 5 wektorów, wszystkie profile ASIC 0–3 i niezerowy klucz XOR) — test `test_electrum_header_hash.py`.
 
@@ -192,7 +192,7 @@ Implementacja: `electrum_client.blake2b_v2_header_hash`, przepisana z `CBlockHea
 | Paczka AI | `veritas_ai_verify.py` | `content_sha256`, `content_blake2b`, `seal_id` (gdy odtwarzalny), podpis Schnorr, `l1` (`final_version_dual_rail`), dekompozycja `epistemic_mass` (`m_irreversibility` + `m_verifiability`) |
 | Dowód OTS | `timestamp_engine.verify_ots_file` | skrót pliku; z `node_url` — merkle root względem nagłówka z własnego węzła Core |
 | Token RFC 3161 | `timestamp_engine.verify_rfc3161_file` | MessageImprint; podpis TSA tylko przez OpenSSL |
-| Tip XTB dla strumienia | `streaming_seal_engine` | fail-closed: brak/zerowy tip = brak pieczęci; dryf ≤ 144 bloki (`SovereignStreamVerifier`) |
+| Tip XBT dla strumienia | `streaming_seal_engine` | fail-closed: brak/zerowy tip = brak pieczęci; dryf ≤ 144 bloki (`SovereignStreamVerifier`) |
 | Transport RPC | `timestamp_engine.validate_rpc_transport_security` | tylko localhost, `.onion` albo HTTPS |
 | Ruch sieciowy przy Torze | `timestamp_engine.get_http_session` | SOCKS5h dla wszystkiego poza localhost |
 
@@ -203,7 +203,7 @@ Implementacja: `electrum_client.blake2b_v2_header_hash`, przepisana z `CBlockHea
 1. Electrum: hash nagłówka v2 jest liczony poprawnie (§5a), ale protokół Electrum dla nagłówków 164 B nie jest ustandaryzowany (dyskusja w Knots PR #359) — serwer może zwrócić ucięty 80-bajtowy nagłówek z flagą v2; Suite go odrzuca (`ValueError`), nie zgaduje. PoW i ciągłość nagłówków nie są weryfikowane lokalnie.
 2. Parametry węzła Knots, wysokość aktywacji, podział coinbase (96/3/1, „Carousel”) — **[DOC]**, nie weryfikowane przez kod Suite.
 3. Algorytm skrótu `UnifiedSighash` — implementacja wyłącznie po stronie Knots/Shrike **[DOC]**; Suite tylko oznacza intencję i typ `0x21` w eksporcie.
-4. Domyślny eksplorator `mempool.guide` dla XTB — **[NIEZWERYFIKOWANE]** czy zwraca hashe BLAKE2b dla bloków v2; Suite przyjmuje je bez lokalnej weryfikacji.
+4. Domyślny eksplorator `mempool.guide` dla XBT — **[NIEZWERYFIKOWANE]** czy zwraca hashe BLAKE2b dla bloków v2; Suite przyjmuje je bez lokalnej weryfikacji.
 
 ---
 

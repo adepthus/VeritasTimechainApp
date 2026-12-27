@@ -3,7 +3,7 @@
 
 MASTER_BANK_COUNT = 70
 CLASSIC_PRESET_NAMES = ('1. Cyber Hologram', '2. Neon Plasma Warp', '4. Matrix Code Cube', '5. Glitched Outrun Grid', '6. Liquid Mercury Chrome', '7. Golden Amber & Fire', '9. Bitcoin Orange', '14. Entropy Field', '17. Halving Spiral', '18. Bitcoin Sigil Mandala', '19. Mandala of 21 Million', '25. Gravitational Lensing Field', '26. Dark Energy Expansion', '33. Plasma Tunnel', '34. Quantum Wormhole', '35. Möbius Audio Warp', '36. Merkle Cascade', '41. Sacred Flower of Life', '42. Metatron Cube Projection', '43. Hyperbolic Poincaré Disc', '44. Voronoi Crystal Matrix', '45. Reaction-Diffusion Pattern', '49. Volumetric Mandelbulb Power-8', '50. Mandelbox Fractal Core', '51. Bismuth Crystal Stepped PBR', '52. Planck Scale Foam', '53. Bose-Einstein Condensate', '57. Cosmic Nebula', '58. Cosmic Microwave Background', '59. Cyber Gel Cyan Meniscus', '60. Cyber Gel Acid Rain Slab', '61. Illegal Uzumaki — Pure Spiral')
-NEW_PRESET_NAMES = ('3. Golden Satoshi Monolith ₿', '8. Sovereign ₿ Coin PBR 3D', '10. SHA-256d Hash Furnace 3D', '11. Genesis Block 00000000 Sun', '12. Mempool Fee Metropolis', '13. Lightning Network Plasma Channels', '15. 21 Million Scarcity Cathedral', '16. Merkle Root Quantum Tree', '20. Halving Epoch Chronometer ₿', '21. Taproot Schnorr Crystal Lattice', '22. Timechain Orbital Monolith Ring', '23. UTXO Liquid Gold River', '24. Satoshi Whitepaper Cyber-Vault', '27. Infinite Bitcoin Cyber-Trench', '28. Volumetric Satoshi Nebula Cloud', '29. Liquid Gold Mercury Ocean', '30. Raytraced Crystal Prism Chamber', '31. Hyper-Tunnel Warp Singularity', '32. Obsidian Hardware Cold-Vault', '37. Kaleidoscope ₿ Crystal Prism', '38. Audio-Reactive Proof-of-Work Reactor', '39. Bitcoin Outrun Synthwave Horizon', '40. Symmetrical 3D Silk Ribbon Vortex', '46. Elliptic Curve secp256k1 Harmonics', '47. Golden Ratio Satoshi Nautilus 3D', '48. Quantum Interference Mandala ₿', '54. Apollonian Gold Sphere Gasket 3D', '55. Menger Satoshi Fortress 3D', '56. Gyroid Liquid Iridescence 3D', '62. BTC / XTB Dual-Chain Helix 3D', '63. Zero-Knowledge Cryptographic Dome', '64. Veritas Sovereign Genesis Beacon', '65. Sovereign Black Hole Horizon ₿', '66. Quantum Sapphire Tesseract 4D', '67. Obsidian Chrono-Astrolabe 3D', '68. Molten Gold Basalt Canyon', '69. Cathedral of Light: Glass Vault', '70. Liquid Chrome & Gold Lotus 3D')
+NEW_PRESET_NAMES = ('3. Golden Satoshi Monolith ₿', '8. Sovereign ₿ Coin PBR 3D', '10. SHA-256d Hash Furnace 3D', '11. Genesis Block 00000000 Sun', '12. Mempool Fee Metropolis', '13. Lightning Network Plasma Channels', '15. 21 Million Scarcity Cathedral', '16. Merkle Root Quantum Tree', '20. Halving Epoch Chronometer ₿', '21. Taproot Schnorr Crystal Lattice', '22. Timechain Orbital Monolith Ring', '23. UTXO Liquid Gold River', '24. Satoshi Whitepaper Cyber-Vault', '27. Infinite Bitcoin Cyber-Trench', '28. Volumetric Satoshi Nebula Cloud', '29. Liquid Gold Mercury Ocean', '30. Raytraced Crystal Prism Chamber', '31. Hyper-Tunnel Warp Singularity', '32. Obsidian Hardware Cold-Vault', '37. Kaleidoscope ₿ Crystal Prism', '38. Audio-Reactive Proof-of-Work Reactor', '39. Bitcoin Outrun Synthwave Horizon', '40. Symmetrical 3D Silk Ribbon Vortex', '46. Elliptic Curve secp256k1 Harmonics', '47. Golden Ratio Satoshi Nautilus 3D', '48. Quantum Interference Mandala ₿', '54. Apollonian Gold Sphere Gasket 3D', '55. Menger Satoshi Fortress 3D', '56. Gyroid Liquid Iridescence 3D', '62. BTC / XBT Dual-Chain Helix 3D', '63. Zero-Knowledge Cryptographic Dome', '64. Veritas Sovereign Genesis Beacon', '65. Sovereign Black Hole Horizon ₿', '66. Quantum Sapphire Tesseract 4D', '67. Obsidian Chrono-Astrolabe 3D', '68. Molten Gold Basalt Canyon', '69. Cathedral of Light: Glass Vault', '70. Liquid Chrome & Gold Lotus 3D')
 
 PRESETS = {
     '1. Cyber Hologram': """#version 120
@@ -11894,7 +11894,7 @@ void main() {
     gl_FragColor = vec4(color, 1.0);
 }
 """,
-    '62. BTC / XTB Dual-Chain Helix 3D': """#version 120
+    '62. BTC / XBT Dual-Chain Helix 3D': """#version 120
 #ifdef GL_ES
 precision mediump float;
 #endif
@@ -12093,7 +12093,7 @@ float mapHelix(vec3 p, float t, out float matId, out float sideSign) {
 
     // Strand A: Bitcoin SHA-256d (24K Gold) — Lipschitz-corrected Euclidean bound
     float strandA = (length(p.xz - posA) - 0.072) / lip;
-    // Strand B: Veritas XTB Blake2b (Sapphire-Cyan Glass/Metal)
+    // Strand B: Veritas XBT Blake2b (Sapphire-Cyan Glass/Metal)
     float strandB = (length(p.xz - posB) - 0.072) / lip;
 
     float d = strandA;
@@ -12204,7 +12204,7 @@ vec3 shadeHelixHit(vec3 p, vec3 rd, vec3 n, float matId, float sideSign, float t
             + vec3(0.28, 0.85, 1.0) * spec2
             + vec3(1.0, 0.62, 0.14) * fres * (0.55 + dataPulse * 0.35);
     } else if (matId < 1.5) {
-        // XTB BLAKE2b sapphire-glass strand with violet subsurface rim
+        // XBT BLAKE2b sapphire-glass strand with violet subsurface rim
         vec3 f0 = vec3(0.28, 0.88, 1.0);
         vec3 fresC = f0 + (1.0 - f0) * fres;
         float spec1 = ggxHelix(max(dot(n, h1), 0.0), 0.12) * ndl1 * 0.48;
@@ -12282,7 +12282,7 @@ void main() {
         float ao = calcHelixAO(p, n, t);
         col = shadeHelixHit(p, rd, n, matId, sideSign, t, sh, ao);
 
-        // Multi-Bounce Raytraced Reflections (BTC Gold <-> XTB Cyan strands reflect each other!)
+        // Multi-Bounce Raytraced Reflections (BTC Gold <-> XBT Cyan strands reflect each other!)
         if (u_raytrace_mode > 0.5 && u_ray_bounces >= 1.0) {
             int maxB = (u_ray_bounces >= 1.5) ? 2 : 1;
             vec3 rRo = p + n * 0.012;

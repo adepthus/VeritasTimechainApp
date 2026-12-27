@@ -788,11 +788,11 @@ class ShaderOpenGLWidget(QOpenGLWidget):
         now_time_str = now_utc.strftime("%Y-%m-%d %H:%M:%S UTC")
 
         if bh_b > 0 and bh_a > 0:
-            subtitle = f"BTC #{bh_b:,} • XTB #{bh_a:,} • {swatch_disp} • {now_time_str}"
+            subtitle = f"BTC #{bh_b:,} • XBT #{bh_a:,} • {swatch_disp} • {now_time_str}"
         elif bh_b > 0:
             subtitle = f"BTC #{bh_b:,} • {swatch_disp} • {now_time_str}"
         elif bh_a > 0:
-            subtitle = f"XTB #{bh_a:,} • {swatch_disp} • {now_time_str}"
+            subtitle = f"XBT #{bh_a:,} • {swatch_disp} • {now_time_str}"
         else:
             subtitle = f"SYNCING • {swatch_disp} • {now_time_str}"
 
@@ -810,9 +810,9 @@ class ShaderOpenGLWidget(QOpenGLWidget):
         price_xtb = float(data.get("price_xtb", 0.0) or 0.0)
         if price_xtb > 0.0:
             if price > 0.0:
-                price_line = f"PRICE:    ${price:,.0f} ({sats:,} s/$) • XTB ${price_xtb:,.2f}"
+                price_line = f"PRICE:    ${price:,.0f} ({sats:,} s/$) • XBT ${price_xtb:,.2f}"
             else:
-                price_line = f"PRICE:    — • XTB ${price_xtb:,.2f}"
+                price_line = f"PRICE:    — • XBT ${price_xtb:,.2f}"
         elif price > 0.0:
             price_line = f"PRICE:    ${price:,.0f} USD ({sats:,} SATS/$)"
         else:
@@ -830,11 +830,11 @@ class ShaderOpenGLWidget(QOpenGLWidget):
             mempool_str = "—"
 
         if bh_b > 0 and bh_a > 0:
-            anchor_str = f"DUAL L1: BTC #{bh_b:,} | XTB #{bh_a:,}"
+            anchor_str = f"DUAL L1: BTC #{bh_b:,} | XBT #{bh_a:,}"
         elif bh_b > 0:
             anchor_str = f"BTC L1 (SHA-256d) #{bh_b:,}"
         elif bh_a > 0:
-            anchor_str = f"XTB L1 (Blake2b) #{bh_a:,}"
+            anchor_str = f"XBT L1 (Blake2b) #{bh_a:,}"
         else:
             anchor_str = "L1 SYNCING"
 
@@ -4919,7 +4919,7 @@ FACTORY_CHAINS = {
         "21. Taproot Schnorr Crystal Lattice",
         "29. Liquid Gold Mercury Ocean",
         "30. Raytraced Crystal Prism Chamber",
-        "62. BTC / XTB Dual-Chain Helix 3D",
+        "62. BTC / XBT Dual-Chain Helix 3D",
         "63. Zero-Knowledge Cryptographic Dome",
     ],
 }
@@ -5317,11 +5317,11 @@ class VeritasShaderLabDialog(QDialog):
                 btc_txt = f"#{btc_val:,}" if btc_val > 0 else "—"
                 xtb_txt = f"#{xtb_val:,}" if xtb_val > 0 else "—"
                 px_txt = f"${price_val:,.0f}" if price_val > 0.0 else "—"
-                xtb_px_txt = f" | XTB ${price_xtb:,.2f}" if price_xtb > 0.0 else ""
+                xtb_px_txt = f" | XBT ${price_xtb:,.2f}" if price_xtb > 0.0 else ""
                 tx_txt = f"{txs_val:,}" if txs_val > 0 else "—"
                 fee_txt = f"{fee_val:.1f} sat/vB" if fee_val > 0.0 else "—"
                 self.lbl_telemetry.setText(
-                    f"• BTC {btc_txt} | XTB {xtb_txt}\n"
+                    f"• BTC {btc_txt} | XBT {xtb_txt}\n"
                     f"• Veritas Seal: {seal_val[:16] if seal_val else '—'}\n"
                     f"• BTC Price: {px_txt}{xtb_px_txt}\n"
                     f"• Mempool TXs: {tx_txt} | Fast Fee: {fee_txt}\n"

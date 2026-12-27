@@ -113,7 +113,7 @@ def test_subtabs_and_main_tabs_unclipped_and_complete(app, tmp_path):
     app.processEvents()
 
     sub_labels = [dlg.data_subtabs.tabText(i) for i in range(dlg.data_subtabs.count())]
-    assert "XTB (Blake2b)" in sub_labels[0], f"Niepełna etykieta podzakładki 0: {sub_labels[0]!r}"
+    assert "XBT (Blake2b)" in sub_labels[0], f"Niepełna etykieta podzakładki 0: {sub_labels[0]!r}"
     assert "BTC (SHA-256d)" in sub_labels[1], f"Niepełna etykieta podzakładki 1: {sub_labels[1]!r}"
     assert "Tor" in sub_labels[2] and "Globalne" in sub_labels[2], f"Niepełna etykieta podzakładki 2: {sub_labels[2]!r}"
     # Sprawdź, że ampersand jest poprawnie ucieknięty (&&), aby Qt nie traktował go jako mnemonika
@@ -147,8 +147,8 @@ def test_symmetric_technical_info_cards_xtb_and_btc(app, tmp_path):
     assert card_b is not None, "Brak karty informacyjnej chain_info_card_b (BTC)"
 
     xtb_text = _collect_plain_text(card_a)
-    for token in ("XTB", "Blake2b", "Rail A", "datacarrier=0", "The Carousel", "96%", "3%", "1%", "Stratum V1", "Stratum V2"):
-        assert token in xtb_text, f"Brak elementu technicznego {token!r} w karcie XTB"
+    for token in ("XBT", "Blake2b", "Rail A", "datacarrier=0", "The Carousel", "96%", "3%", "1%", "Stratum V1", "Stratum V2"):
+        assert token in xtb_text, f"Brak elementu technicznego {token!r} w karcie XBT"
 
     btc_text = _collect_plain_text(card_b)
     for token in ("BTC", "SHA-256d", "Rail B", "Proof-of-Work", "OpenTimestamps", "OP_RETURN", "Taproot", "Bitcoin Core", "mempool.space"):

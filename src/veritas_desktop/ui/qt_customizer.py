@@ -253,13 +253,13 @@ class LiveCustomizerDialog(QDialog):
 
         self.hud_checkboxes = {}
         self.hud_items = [
-            ("hud_show_dual_chain", "Dwa łańcuchy w 1 linii (XTB && BTC)"),
+            ("hud_show_dual_chain", "Dwa łańcuchy w 1 linii (XBT && BTC)"),
             ("hud_show_blockheight", "Pojedynczy Blok (BLOCK: #######)"),
             ("hud_show_glyph", "Aktywny Glyph (GLYPH: ...)"),
             ("hud_show_seal", "Pieczęć Veritas Seal ID (SEAL: 0x...)"),
             ("hud_show_pyblock_price", "Cena BTC (L1-B) && Sats/$"),
-            ("hud_show_price_blake2b", "Katalog PyBLØCK (sats/XBT) — nie cena szyny XTB"),
-            ("hud_show_price_xtb", "Cena XTB (BTCB2/USDT)"),
+            ("hud_show_price_blake2b", "Katalog PyBLØCK (sats/XBT) — nie cena szyny XBT"),
+            ("hud_show_price_xtb", "Cena XBT (XBT/USDT)"),
             ("hud_show_pyblock_fees", "Opłaty transakcyjne (FEES sat/vB)"),
             ("hud_show_pyblock_mempool", "Mempool Transactions && Rozmiar"),
             ("hud_show_pyblock_halving", "Odliczanie do Halvingu (HALVING: ... BLK)"),
@@ -302,7 +302,7 @@ class LiveCustomizerDialog(QDialog):
         lbl_ca_name.setStyleSheet("font-weight: bold; color: #94a3b8; font-size: 10px;")
         v_ca.addWidget(lbl_ca_name)
         self.edit_chain_a_name = QLineEdit()
-        self.edit_chain_a_name.setPlaceholderText("np. XTB (Blake2b), MAIN...")
+        self.edit_chain_a_name.setPlaceholderText("np. XBT (Blake2b), MAIN...")
         self.edit_chain_a_name.setStyleSheet(self._line_edit_style())
         self.edit_chain_a_name.textChanged.connect(self._on_chain_a_name_changed)
         v_ca.addWidget(self.edit_chain_a_name)
@@ -762,7 +762,7 @@ class LiveCustomizerDialog(QDialog):
                 self.main_win.canvas_widget.update()
 
             for col, (key, dflt_theme) in enumerate((("a", "lightning"), ("b", "granite"))):
-                lbl_c = QLabel("XTB (Blake2b)" if key == "a" else "BTC (SHA-256d)")
+                lbl_c = QLabel("XBT (Blake2b)" if key == "a" else "BTC (SHA-256d)")
                 lbl_c.setStyleSheet("color: #f5a623; font-weight: bold; font-size: 10px; border: none; background: transparent;")
                 fx_grid2.addWidget(lbl_c, 0, col * 2)
 
@@ -914,7 +914,7 @@ class LiveCustomizerDialog(QDialog):
             cb.setChecked(bool(val))
 
         # Nazwy i Kolory Łańcuchów A i B
-        name_a = self.config.get("hud_chain_a_label", "XTB (Blake2b)")
+        name_a = self.config.get("hud_chain_a_label", "XBT (Blake2b)")
         self.edit_chain_a_name.blockSignals(True)
         self.edit_chain_a_name.setText(name_a)
         self.edit_chain_a_name.blockSignals(False)

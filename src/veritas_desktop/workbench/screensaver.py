@@ -225,11 +225,11 @@ class VeritasScreensaverHUD(QWidget):
         # Chain block header (prefer BTC height when present; display dual-chain when both are live)
         painter.setPen(c_gold)
         if blockheight_b > 0 and blockheight > 0:
-            blk_line = f"BTC #{blockheight_b:,} | XTB #{blockheight:,}"
+            blk_line = f"BTC #{blockheight_b:,} | XBT #{blockheight:,}"
         elif blockheight_b > 0:
             blk_line = f"BITCOIN BLK: #{blockheight_b:,}"
         elif blockheight > 0:
-            blk_line = f"XTB BLK: #{blockheight:,}"
+            blk_line = f"XBT BLK: #{blockheight:,}"
         else:
             blk_line = "BITCOIN BLK: —"
         painter.drawText(m + 28, m + 104, blk_line)

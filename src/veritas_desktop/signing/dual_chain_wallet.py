@@ -9,7 +9,8 @@ Aksjomat: brak mandatory replay protection (zwykły BIP-341).
 PROTECT = opt-in SIGHASH_UNIFIED (bit 0x20; typ podpisu 0x21 = ALL|UNIFIED) — odcięcie od SHA256d.
 FINAL   = Ostatnia Wersja (Dual-Rail Finality): wspólny klucz BIP-86 (m/86'/0'/0'),
           dwa osobne wyjścia UTXO po rozdziale i równoległa opłata na obu szynach
-          (NOTARY 0x00 z OP_RETURN ≤ 83 B na BTC + PROTECT 0x21 z datacarrier=0 na XTB).
+          (NOTARY 0x00 z OP_RETURN ≤ 83 B na BTC + PROTECT 0x21 z datacarrier=0 na XBT,
+           opcjonalnie z cichym zobowiązaniem Taproot XBT-P2C-v1: 0 B danych on-chain).
 """
 from __future__ import annotations
 
@@ -52,7 +53,7 @@ WalletIntent = DualChainIntent
 class SighashMode(enum.Enum):
     DEFAULT = "sighash_default"       # BIP-341 0x00 — dual-rail OK
     UNIFIED = "sighash_unified"       # Knots opt-in, typ 0x21 (ALL|0x20) — Protect only
-    DUAL_FINAL = "sighash_dual_final"  # Final: BTC NOTARY (0x00) + XTB PROTECT (0x21)
+    DUAL_FINAL = "sighash_dual_final"  # Final: BTC NOTARY (0x00) + XBT PROTECT (0x21)
 
 
 class RailTarget(enum.Enum):
@@ -180,25 +181,46 @@ def _normalize_utxo_seq(utxos: Any) -> List[Tuple[str, int, str, bool]]:
     return [_extract_utxo_info(x) for x in seq if x is not None]
 
 
+def _resolve_xbt_kw(xbt_val: Any, xtb_val: Any, default: Any, name: str) -> Any:
+    """Resolve canonical `xbt` parameter with fail-closed legacy `xtb` alias."""
+    has_xbt = xbt_val is not None
+    has_xtb = xtb_val is not None
+    if has_xbt and has_xtb:
+        if xbt_val != xtb_val:
+            raise ValueError(f"Conflicting canonical {name} (XBT) and legacy XTB parameter")
+        return xbt_val
+    if has_xbt:
+        return xbt_val
+    if has_xtb:
+        return xtb_val
+    return default
+
+
 def preflight_final_version(
     *,
     address: str = "",
     btc_address: str = "",
-    xtb_address: str = "",
+    xbt_address: Optional[str] = None,
+    xtb_address: Optional[str] = None,
     derivation_path: str = CANONICAL_BIP86_ACCOUNT_PATH,
     op_return_payload: Union[str, bytes] = "",
     fee_btc_sats: int = 500,
-    fee_xtb_sats: int = 500,
+    fee_xbt_sats: Optional[int] = None,
+    fee_xtb_sats: Optional[int] = None,
     protect_amount_sats: int = 0,
     utxos_btc: Any = None,
+    utxos_xbt: Any = None,
     utxos_xtb: Any = None,
     utxo_btc: Any = None,
+    utxo_xbt: Any = None,
     utxo_xtb: Any = None,
     balance_btc_sats: Optional[int] = None,
+    balance_xbt_sats: Optional[int] = None,
     balance_xtb_sats: Optional[int] = None,
     confirm_word: str = "",
     expected_confirm_word: str = "",
-    xtb_op_return_payload: Union[str, bytes] = "",
+    xbt_op_return_payload: Optional[Union[str, bytes]] = None,
+    xtb_op_return_payload: Optional[Union[str, bytes]] = None,
     soft_sign_enabled: bool = False,
     soft_sign_ack: bool = False,
     tip_a: Optional[int] = None,
@@ -211,10 +233,18 @@ def preflight_final_version(
       1) wspólny klucz Taproot BIP-86 (m/86'/0'/0') i ten sam adres bc1p… na obu szynach,
       2) posiadanie dwóch osobnych, po-podziałowych (post-split) UTXO / sald:
          - na BTC (L1-B): pokrycie opłaty transakcji NOTARY (OP_RETURN 1..80 B / ≤ 83 B skryptu, SIGHASH_DEFAULT 0x00),
-         - na XTB (L1-A): pokrycie równoległej transakcji PROTECT (SIGHASH_UNIFIED_ALL 0x21, datacarrier=0 — bez OP_RETURN),
-      3) brak współdzielenia tego samego outpointu (txid:vout) między transakcją BTC i XTB,
+         - na XBT (L1-A): pokrycie równoległej transakcji PROTECT (SIGHASH_UNIFIED_ALL 0x21, datacarrier=0 — bez OP_RETURN;
+           opcjonalne zobowiązanie Taproot XBT-P2C-v1 daje 0 B danych on-chain),
+      3) brak współdzielenia tego samego outpointu (txid:vout) między transakcją BTC i XBT,
       4) potwierdzenie słowa-klucza (OSTATNIA / FINAL) oraz poprawny ładunek notarialny 1..80 B.
     """
+    eff_xbt_addr_arg = _resolve_xbt_kw(xbt_address, xtb_address, "", "address")
+    eff_fee_xbt = _resolve_xbt_kw(fee_xbt_sats, fee_xtb_sats, 500, "fee_sats")
+    eff_utxos_xbt = _resolve_xbt_kw(utxos_xbt, utxos_xtb, None, "utxos")
+    eff_utxo_xbt = _resolve_xbt_kw(utxo_xbt, utxo_xtb, None, "utxo")
+    eff_balance_xbt = _resolve_xbt_kw(balance_xbt_sats, balance_xtb_sats, None, "balance_sats")
+    eff_xbt_op_return = _resolve_xbt_kw(xbt_op_return_payload, xtb_op_return_payload, "", "op_return_payload")
+
     rail, sighash = intent_rail_and_sighash(DualChainIntent.FINAL)
     items: List[ChecklistItem] = []
     warnings: List[str] = []
@@ -222,25 +252,25 @@ def preflight_final_version(
 
     # 1) Tożsamość BIP-86 (m/86'/0'/0') i ten sam adres Taproot bc1p…
     eff_btc_addr = (btc_address or address or "").strip()
-    eff_xtb_addr = (xtb_address or address or "").strip()
+    eff_xbt_addr = (eff_xbt_addr_arg or address or "").strip()
 
     norm_btc = _normalize_utxo_seq(utxos_btc if utxos_btc is not None else utxo_btc)
-    norm_xtb = _normalize_utxo_seq(utxos_xtb if utxos_xtb is not None else utxo_xtb)
+    norm_xbt = _normalize_utxo_seq(eff_utxos_xbt if eff_utxos_xbt is not None else eff_utxo_xbt)
 
     if not eff_btc_addr:
         for _, _, a, _ in norm_btc:
             if a:
                 eff_btc_addr = a
                 break
-    if not eff_xtb_addr:
-        for _, _, a, _ in norm_xtb:
+    if not eff_xbt_addr:
+        for _, _, a, _ in norm_xbt:
             if a:
-                eff_xtb_addr = a
+                eff_xbt_addr = a
                 break
-    if not eff_btc_addr and eff_xtb_addr:
-        eff_btc_addr = eff_xtb_addr
-    if not eff_xtb_addr and eff_btc_addr:
-        eff_xtb_addr = eff_btc_addr
+    if not eff_btc_addr and eff_xbt_addr:
+        eff_btc_addr = eff_xbt_addr
+    if not eff_xbt_addr and eff_btc_addr:
+        eff_xbt_addr = eff_btc_addr
 
     path_norm = (derivation_path or CANONICAL_BIP86_ACCOUNT_PATH).strip()
     path_ok = path_norm.startswith("m/86'/0'/0'")
@@ -248,15 +278,15 @@ def preflight_final_version(
         addr_ok_b, addr_msg_b = validate_bech32m_taproot_address(eff_btc_addr)
     else:
         addr_ok_b, addr_msg_b = False, "Brak adresu BIP-86 (bc1p…) dla szyny BTC (L1-B)."
-    if eff_xtb_addr:
-        addr_ok_a, addr_msg_a = validate_bech32m_taproot_address(eff_xtb_addr)
+    if eff_xbt_addr:
+        addr_ok_a, addr_msg_a = validate_bech32m_taproot_address(eff_xbt_addr)
     else:
-        addr_ok_a, addr_msg_a = False, "Brak adresu BIP-86 (bc1p…) dla szyny XTB (L1-A)."
-    same_key = bool(eff_btc_addr and eff_xtb_addr and eff_btc_addr.lower() == eff_xtb_addr.lower())
+        addr_ok_a, addr_msg_a = False, "Brak adresu BIP-86 (bc1p…) dla szyny XBT (L1-A)."
+    same_key = bool(eff_btc_addr and eff_xbt_addr and eff_btc_addr.lower() == eff_xbt_addr.lower())
 
     # Sprawdź też, czy UTXO nie niosą różnych adresów
     utxo_addrs_b = {a.lower() for _, _, a, _ in norm_btc if a}
-    utxo_addrs_a = {a.lower() for _, _, a, _ in norm_xtb if a}
+    utxo_addrs_a = {a.lower() for _, _, a, _ in norm_xbt if a}
     if utxo_addrs_b and utxo_addrs_a and utxo_addrs_b != utxo_addrs_a:
         same_key = False
 
@@ -268,7 +298,7 @@ def preflight_final_version(
         id_detail = addr_msg_b if not addr_ok_b else addr_msg_a
         errors.append(id_detail)
     elif not same_key:
-        id_detail = "Niezgodność klucza/adresu między szyną BTC (L1-B) a szyną XTB (L1-A)."
+        id_detail = "Niezgodność klucza/adresu między szyną BTC (L1-B) a szyną XBT (L1-A)."
         errors.append(id_detail)
     else:
         id_detail = f"Wspólny klucz {CANONICAL_BIP86_ACCOUNT_PATH} ({eff_btc_addr[:18] + '…'})"
@@ -276,16 +306,16 @@ def preflight_final_version(
 
     # 2) Salda i osobne po-podziałowe UTXO na obu szynach
     spendable_btc = [(op, amt, a) for op, amt, a, sp in norm_btc if sp and amt > 0]
-    spendable_xtb = [(op, amt, a) for op, amt, a, sp in norm_xtb if sp and amt > 0]
+    spendable_xbt = [(op, amt, a) for op, amt, a, sp in norm_xbt if sp and amt > 0]
 
     total_btc = sum(amt for _, amt, _ in spendable_btc) if norm_btc else int(balance_btc_sats or 0)
-    total_xtb = sum(amt for _, amt, _ in spendable_xtb) if norm_xtb else int(balance_xtb_sats or 0)
+    total_xbt = sum(amt for _, amt, _ in spendable_xbt) if norm_xbt else int(eff_balance_xbt or 0)
 
     req_btc = int(fee_btc_sats)
-    req_xtb = int(fee_xtb_sats) + max(0, int(protect_amount_sats))
+    req_xbt = int(eff_fee_xbt) + max(0, int(protect_amount_sats))
 
     btc_fee_ok = req_btc > 0 and total_btc >= req_btc
-    xtb_fee_ok = req_xtb > 0 and total_xtb >= req_xtb
+    xbt_fee_ok = req_xbt > 0 and total_xbt >= req_xbt
 
     items.append(
         ChecklistItem(
@@ -302,25 +332,25 @@ def preflight_final_version(
 
     items.append(
         ChecklistItem(
-            "xtb_protect_balance",
-            "Saldo XTB (L1-A) na równoległe PROTECT (0x21)",
-            xtb_fee_ok,
-            f"Dostępne {total_xtb} sats ≥ wymagane {req_xtb} sats"
-            if xtb_fee_ok
-            else f"Brak wystarczającego salda XTB: dostępne {total_xtb} sats, wymagane ≥ {max(1, req_xtb)} sats.",
+            "xbt_protect_balance",
+            "Saldo XBT (L1-A) na równoległe PROTECT (0x21)",
+            xbt_fee_ok,
+            f"Dostępne {total_xbt} sats ≥ wymagane {req_xbt} sats"
+            if xbt_fee_ok
+            else f"Brak wystarczającego salda XBT: dostępne {total_xbt} sats, wymagane ≥ {max(1, req_xbt)} sats.",
         )
     )
-    if not xtb_fee_ok:
-        errors.append("Brak aktywnego salda na szynie XTB (L1-A) do opłacenia transakcji PROTECT.")
+    if not xbt_fee_ok:
+        errors.append("Brak aktywnego salda na szynie XBT (L1-A) do opłacenia transakcji PROTECT.")
 
     # Weryfikacja rozdzielności UTXO po podziale (post-split outpoint independence)
     outpoints_btc = {op for op, _, _ in spendable_btc if op}
-    outpoints_xtb = {op for op, _, _ in spendable_xtb if op}
-    shared_outpoints = outpoints_btc & outpoints_xtb
+    outpoints_xbt = {op for op, _, _ in spendable_xbt if op}
+    shared_outpoints = outpoints_btc & outpoints_xbt
     distinct_utxos_ok = True
-    if outpoints_btc and outpoints_xtb:
+    if outpoints_btc and outpoints_xbt:
         # Jeśli zbiory wejść są identyczne lub dzielą ten sam outpoint bez alternatywnych wyjść po rozdziale
-        if shared_outpoints and (outpoints_btc == outpoints_xtb or len(outpoints_btc - outpoints_xtb) == 0 or len(outpoints_xtb - outpoints_btc) == 0):
+        if shared_outpoints and (outpoints_btc == outpoints_xbt or len(outpoints_btc - outpoints_xbt) == 0 or len(outpoints_xbt - outpoints_btc) == 0):
             distinct_utxos_ok = False
         elif shared_outpoints:
             distinct_utxos_ok = False
@@ -336,18 +366,18 @@ def preflight_final_version(
         )
     )
     if not distinct_utxos_ok:
-        errors.append("UTXO na BTC i XTB mają ten sam txid:vout — wymagane są osobne wyjścia po rozdziale.")
+        errors.append("UTXO na BTC i XBT mają ten sam txid:vout — wymagane są osobne wyjścia po rozdziale.")
 
-    # 3) Polityka OP_RETURN: 1..80 B na BTC (skrypt ≤ 83 B) oraz datacarrier=0 (brak OP_RETURN) na XTB
+    # 3) Polityka OP_RETURN: 1..80 B na BTC (skrypt ≤ 83 B) oraz datacarrier=0 (brak OP_RETURN) na XBT
     if isinstance(op_return_payload, bytes):
         payload_bytes = op_return_payload
     else:
         payload_bytes = (op_return_payload or "").strip().encode("utf-8")
 
-    if isinstance(xtb_op_return_payload, bytes):
-        xtb_payload_bytes = xtb_op_return_payload
+    if isinstance(eff_xbt_op_return, bytes):
+        xbt_payload_bytes = eff_xbt_op_return
     else:
-        xtb_payload_bytes = (xtb_op_return_payload or "").strip().encode("utf-8")
+        xbt_payload_bytes = (eff_xbt_op_return or "").strip().encode("utf-8")
 
     opr_ok = 0 < len(payload_bytes) <= MAX_OP_RETURN_BYTES
     if not payload_bytes:
@@ -374,19 +404,19 @@ def preflight_final_version(
             )
         )
 
-    xtb_clean = len(xtb_payload_bytes) == 0
+    xbt_clean = len(xbt_payload_bytes) == 0
     items.append(
         ChecklistItem(
-            "xtb_datacarrier_zero",
-            "XTB PROTECT: datacarrier=0 (brak OP_RETURN, SIGHASH_UNIFIED 0x21)",
-            xtb_clean,
-            "OK — czysty dowód kosztu na szynie pieniądza."
-            if xtb_clean
-            else "Szyna XTB (L1-A) wymusza datacarrier=0 — OP_RETURN na XTB zabroniony.",
+            "xbt_datacarrier_zero",
+            "XBT PROTECT: datacarrier=0 (brak OP_RETURN, SIGHASH_UNIFIED 0x21)",
+            xbt_clean,
+            "OK — czysty dowód kosztu na szynie pieniądza (0 B danych on-chain; P2C przez Taproot tweak)."
+            if xbt_clean
+            else "Szyna XBT (L1-A) wymusza datacarrier=0 — OP_RETURN na XBT zabroniony.",
         )
     )
-    if not xtb_clean:
-        errors.append("Transakcja XTB PROTECT nie może zawierać OP_RETURN (datacarrier=0).")
+    if not xbt_clean:
+        errors.append("Transakcja XBT PROTECT nie może zawierać OP_RETURN (datacarrier=0).")
 
     # 4) Słowo potwierdzające (OSTATNIA / FINAL)
     word_norm = (confirm_word or "").strip().upper()
@@ -448,22 +478,27 @@ class IntentPreflightRequest:
     intent: DualChainIntent
     address: str = ""
     btc_address: str = ""
-    xtb_address: str = ""
+    xbt_address: Optional[str] = None
+    xtb_address: Optional[str] = None
     derivation_path: str = CANONICAL_BIP86_ACCOUNT_PATH
     amount_sats: int = 0
     fee_sats: int = 500
     fee_btc_sats: Optional[int] = None
+    fee_xbt_sats: Optional[int] = None
     fee_xtb_sats: Optional[int] = None
     op_return_payload: Union[str, bytes] = ""
-    xtb_op_return_payload: Union[str, bytes] = ""
+    xbt_op_return_payload: Optional[Union[str, bytes]] = None
+    xtb_op_return_payload: Optional[Union[str, bytes]] = None
     replay_ack: bool = False
     protect_confirm_word: str = ""
     final_confirm_word: str = ""
     expected_protect_word: str = PROTECT_CONFIRM_WORD_DEFAULT
     expected_final_word: str = ""
     utxos_btc: Any = None
+    utxos_xbt: Any = None
     utxos_xtb: Any = None
     balance_btc_sats: Optional[int] = None
+    balance_xbt_sats: Optional[int] = None
     balance_xtb_sats: Optional[int] = None
     soft_sign_enabled: bool = False
     soft_sign_ack: bool = False
@@ -475,19 +510,24 @@ class IntentPreflightRequest:
 def validate_intent_preflight(req: IntentPreflightRequest) -> PreflightReport:
     """Uniwersalny dyspozytor preflight dla IntentPreflightRequest."""
     if req.intent == DualChainIntent.FINAL:
+        eff_fee_xbt = _resolve_xbt_kw(req.fee_xbt_sats, req.fee_xtb_sats, req.fee_sats, "fee_sats")
         return preflight_final_version(
             address=req.address,
             btc_address=req.btc_address,
+            xbt_address=req.xbt_address,
             xtb_address=req.xtb_address,
             derivation_path=req.derivation_path,
             op_return_payload=req.op_return_payload,
+            xbt_op_return_payload=req.xbt_op_return_payload,
             xtb_op_return_payload=req.xtb_op_return_payload,
             fee_btc_sats=req.fee_btc_sats if req.fee_btc_sats is not None else req.fee_sats,
-            fee_xtb_sats=req.fee_xtb_sats if req.fee_xtb_sats is not None else req.fee_sats,
+            fee_xbt_sats=eff_fee_xbt,
             protect_amount_sats=req.amount_sats,
             utxos_btc=req.utxos_btc,
+            utxos_xbt=req.utxos_xbt,
             utxos_xtb=req.utxos_xtb,
             balance_btc_sats=req.balance_btc_sats,
+            balance_xbt_sats=req.balance_xbt_sats,
             balance_xtb_sats=req.balance_xtb_sats,
             confirm_word=req.final_confirm_word or req.protect_confirm_word,
             expected_confirm_word=req.expected_final_word,
@@ -531,10 +571,13 @@ def run_preflight(
     tip_b: Optional[int] = None,
     allow_desync: bool = False,
     utxos_btc: Any = None,
+    utxos_xbt: Any = None,
     utxos_xtb: Any = None,
     balance_btc_sats: Optional[int] = None,
+    balance_xbt_sats: Optional[int] = None,
     balance_xtb_sats: Optional[int] = None,
     fee_btc_sats: Optional[int] = None,
+    fee_xbt_sats: Optional[int] = None,
     fee_xtb_sats: Optional[int] = None,
     final_confirm_word: str = "",
 ) -> PreflightReport:
@@ -542,15 +585,18 @@ def run_preflight(
     Preflight Gate — blokuje Dalej, dopóki checklista nie jest zielona.
     """
     if intent == DualChainIntent.FINAL:
+        eff_fee_xbt = _resolve_xbt_kw(fee_xbt_sats, fee_xtb_sats, fee_sats or 500, "fee_sats")
         return preflight_final_version(
             address=address,
             op_return_payload=op_return_payload,
             fee_btc_sats=fee_btc_sats if fee_btc_sats is not None else (fee_sats or 500),
-            fee_xtb_sats=fee_xtb_sats if fee_xtb_sats is not None else (fee_sats or 500),
+            fee_xbt_sats=eff_fee_xbt,
             protect_amount_sats=amount_sats,
             utxos_btc=utxos_btc,
+            utxos_xbt=utxos_xbt,
             utxos_xtb=utxos_xtb,
             balance_btc_sats=balance_btc_sats,
+            balance_xbt_sats=balance_xbt_sats,
             balance_xtb_sats=balance_xtb_sats,
             confirm_word=final_confirm_word or protect_confirm_word,
             soft_sign_enabled=soft_sign_enabled,
@@ -736,6 +782,68 @@ def build_unified_sighash_note() -> str:
     )
 
 
+def build_xbt_p2c_commit_meta(
+    internal_pubkey_xonly_hex: str,
+    bundle_digest: Union[str, bytes],
+    *,
+    salt: Union[str, bytes, None] = b"",
+    network: str = "main",
+) -> Dict[str, Any]:
+    """Build XBT-P2C-v1 (BIP-341 Taproot Silent Commitment) metadata (0 B on-chain data).
+
+    Delegates deterministically to `veritas_lite.extensions.dual_rail.compute_xbt_p2c_output`:
+      Q = P + H_TapTweak(x(P) || c)·G, scriptPubKey = OP_1 <32B x(Q)>, datacarrier = 0.
+    The resulting `psbt_tap_merkle_root_hex` is placed in PSBT input field
+    `PSBT_IN_TAP_MERKLE_ROOT` (0x18) so HWI / Shrike / Sparrow sign with `d' = d + t`
+    without leaking arbitrary data on-chain.
+    """
+    from _veritas_lite_bridge import ensure_veritas_lite
+
+    ensure_veritas_lite()
+    from veritas_lite.extensions.dual_rail import compute_xbt_p2c_output
+
+    return compute_xbt_p2c_output(
+        internal_pubkey_xonly=internal_pubkey_xonly_hex,
+        bundle_digest=bundle_digest,
+        salt=salt,
+        network=network,
+    )
+
+
+def verify_xbt_p2c_commit_meta(
+    p2c_dict: Dict[str, Any],
+    *,
+    bundle_digest: Optional[Union[str, bytes]] = None,
+    salt: Union[str, bytes, None] = b"",
+    expected_internal_pubkey_xonly: Optional[str] = None,
+) -> Tuple[bool, List[str]]:
+    """Fail-closed offline verification of an XBT-P2C-v1 Taproot Silent Commitment record."""
+    if not isinstance(p2c_dict, dict):
+        return False, ["xbt_p2c: expected JSON object"]
+    from _veritas_lite_bridge import ensure_veritas_lite
+
+    ensure_veritas_lite()
+    from veritas_lite.extensions.dual_rail import verify_xbt_p2c_output
+
+    pk_val = str(p2c_dict.get("internal_pubkey_xonly") or "").strip().lower()
+    if expected_internal_pubkey_xonly is not None:
+        exp_pk = str(expected_internal_pubkey_xonly).strip().lower()
+        if pk_val != exp_pk:
+            return False, ["xbt_p2c: internal_pubkey_xonly does not match expected key"]
+
+    eff_digest = bundle_digest if bundle_digest is not None else p2c_dict.get("bundle_digest", "")
+    return verify_xbt_p2c_output(
+        internal_pubkey_xonly=pk_val,
+        bundle_digest=eff_digest,
+        output_script_hex=p2c_dict.get("output_script_hex"),
+        tweaked_pubkey_xonly=p2c_dict.get("tweaked_pubkey_xonly"),
+        bech32m_address=p2c_dict.get("bech32m_address"),
+        salt=salt,
+        expected_commitment_hex=p2c_dict.get("commitment_hex"),
+        network=str(p2c_dict.get("network") or "main"),
+    )
+
+
 def build_psbt_export_meta(
     intent: DualChainIntent,
     report: PreflightReport,
@@ -745,11 +853,18 @@ def build_psbt_export_meta(
     fee_sats: int = 0,
     op_return_payload: str = "",
     coins: Optional[List[Any]] = None,
+    xbt_p2c_internal_pubkey: str = "",
+    xbt_p2c_bundle_digest: Optional[Union[str, bytes]] = None,
+    xbt_p2c_salt: Union[str, bytes, None] = b"",
+    xbt_p2c_network: str = "main",
 ) -> Dict[str, Any]:
     """Metadane eksportu PSBT / instrukcji dla zewnętrznego signera.
 
     `coins` (wallet_utxo.UtxoCoin) → wybór wejść pick_coins_for_amount; coin_selection:
     "ok" | "insufficient_funds" | "not_loaded" | "not_applicable" (RECEIVE).
+    Gdy `intent` to PROTECT lub FINAL oraz podano `xbt_p2c_internal_pubkey` i
+    `xbt_p2c_bundle_digest`, dołącza sekcję `xbt_p2c` (BIP-341 Taproot Silent Commitment,
+    0 B danych on-chain, `PSBT_IN_TAP_MERKLE_ROOT=0x18`).
     """
     unified = report.sighash == SighashMode.UNIFIED
     selection: Dict[str, Any] = {
@@ -783,7 +898,8 @@ def build_psbt_export_meta(
                     "inputs_total_sats": sum(int(c.amount_sats) for c in picked),
                     "change_sats": int(change),
                 })
-    return {
+
+    meta: Dict[str, Any] = {
         "veritas_dual_wallet": 1,
         "intent": intent.value,
         "rail_target": report.rail_target.value,
@@ -806,6 +922,20 @@ def build_psbt_export_meta(
         "preflight_ok": report.ok,
         "warnings": list(report.warnings),
     }
+
+    if (
+        intent in (DualChainIntent.PROTECT, DualChainIntent.FINAL)
+        and (xbt_p2c_internal_pubkey or "").strip()
+        and xbt_p2c_bundle_digest is not None
+    ):
+        meta["xbt_p2c"] = build_xbt_p2c_commit_meta(
+            xbt_p2c_internal_pubkey,
+            xbt_p2c_bundle_digest,
+            salt=xbt_p2c_salt,
+            network=xbt_p2c_network,
+        )
+
+    return meta
 
 
 def rail_status_from_tips(
@@ -885,13 +1015,13 @@ _RAIL_PLAIN = {
 _SIGHASH_PLAIN = {
     SighashMode.DEFAULT: "Zwykły podpis BIP-341 — może przejść na A i na B (to cecha, nie błąd).",
     SighashMode.UNIFIED: "SIGHASH_UNIFIED (opt-in) — podpis nie przechodzi na gałąź bez UNIFIED.",
-    SighashMode.DUAL_FINAL: "Podwójny reżim: SIGHASH_DEFAULT (0x00) na BTC + SIGHASH_UNIFIED_ALL (0x21) na XTB pod tym samym kluczem BIP-86.",
+    SighashMode.DUAL_FINAL: "Podwójny reżim: SIGHASH_DEFAULT (0x00) na BTC + SIGHASH_UNIFIED_ALL (0x21) na XBT pod tym samym kluczem BIP-86.",
 }
 
 
 def rail_plain_legend() -> str:
     return (
-        "Tor A · XTB (Blake2b, Knots) — czyste pieniądze (węzły: datacarrier=0, bez OP_RETURN).\n"
+        "Tor A · XBT (Blake2b, Knots) — czyste pieniądze (węzły: datacarrier=0, bez OP_RETURN; cichy commitment Taproot XBT-P2C-v1).\n"
         "Tor B · Bitcoin Core — pieniądze + notariat (OP_RETURN, OTS, dane).\n"
         "Jeden adres bc1p (BIP-86) = jedna tożsamość na obu torach. Wybierasz intencję, nie fork."
     )
@@ -988,20 +1118,21 @@ def intent_lesson(intent: DualChainIntent) -> IntentLesson:
             title="Ostatnia Wersja — Dual-Rail Finality (A ∧ B)",
             in_plain=(
                 "Zapieczętowujesz kanoniczną Ostatnią Wersję pod jednym kluczem bc1p… (m/86'/0'/0'): "
-                "równolegle opłacasz NOTARY (OP_RETURN, 0x00) na BTC oraz PROTECT (UNIFIED 0x21, datacarrier=0) na XTB."
+                "równolegle opłacasz NOTARY (OP_RETURN, 0x00) na BTC oraz PROTECT (UNIFIED 0x21, datacarrier=0) na XBT."
             ),
             meaning=(
                 "Wspólny klucz i wspólna historia sprzed podziału, osobne salda dla nowych wyjść po rozdziale. "
-                "Najwyższa ranga pieczęci wymaga aktywnego salda na obu narządach jednocześnie — bez żadnego mostu FX."
+                "Najwyższa ranga pieczęci wymaga aktywnego salda na obu narządach jednocześnie — bez żadnego mostu FX. "
+                "Na XBT zobowiązanie XBT-P2C-v1 zapisuje się cicho w samym kluczu Taproot (0 B danych on-chain)."
             ),
             do=[
                 f"Wpisz słowo {FINAL_CONFIRM_WORD_DEFAULT} (lub FINAL) i przygotuj osobne UTXO po rozdziale na obu szynach.",
                 "Na BTC (L1-B) wyemituj NOTARY z OP_RETURN ≤ 80 B (skrypt ≤ 83 B, sighash 0x00).",
-                "Na XTB (L1-A) wyemituj równolegle PROTECT (sighash 0x21, bez OP_RETURN) z tego samego klucza bc1p.",
+                "Na XBT (L1-A) wyemituj równolegle PROTECT (sighash 0x21, bez OP_RETURN, opcjonalnie XBT-P2C-v1) z tego samego klucza bc1p.",
             ],
             dont=[
                 "Nie używaj tego samego przedpodziałowego outpointu txid:vout na obu szynach — wymagane osobne wyjścia po rozdziale.",
-                "Nie próbuj dołączać OP_RETURN do transakcji XTB (datacarrier=0).",
+                "Nie próbuj dołączać OP_RETURN do transakcji XBT (datacarrier=0).",
             ],
             rail=_RAIL_PLAIN[RailTarget.DUAL_INDEPENDENT],
         ),

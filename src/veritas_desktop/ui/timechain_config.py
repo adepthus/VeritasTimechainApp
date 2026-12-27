@@ -30,17 +30,17 @@ AUTHOR_MOTTO = (
 
 # --- Suwerenność Węzła (edukacja, nie twardy lock) ---
 # Oba łańcuchy to Bitcoin, dwie warstwy od początku:
-#   L1-A ticker XTB: Blake2b, węzeł Bitcoin Knots (header v2 od 961640).
+#   L1-A ticker XBT: Blake2b, węzeł Bitcoin Knots (header v2 od 961640).
 #     Portfel desktop: Shrike (github.com/privkeyio/shrike), fork Sparrow.
 #     Portfel w węźle: wbudowany wallet Knots, SIGHASH_UNIFIED (0x21).
 #   L1-B ticker BTC: Bitcoin Core, SHA-256d (mempool.space).
-# Last XTB (BTCB2/USDT) pochodzi z publicznego tickera NonKYC.
+# Last XBT (XBT/USDT, dawniej BTCB2/USDT) pochodzi z publicznego tickera NonKYC.
 # Katalog wynajmu PyBLØCK zostaje osobnym kursem implikowanym (sats/XBT).
-TICKER_L1A = "XTB"
+TICKER_L1A = "XBT"
 TICKER_L1B = "BTC"
-CHAIN_A_NAME = "XTB (Blake2b)"
+CHAIN_A_NAME = "XBT (Blake2b)"
 CHAIN_B_NAME = "BTC (SHA-256d)"
-#   L1-A: XTB — czysta UTXO (mempool.guide / Knots)
+#   L1-A: XBT — czysta UTXO (mempool.guide / Knots, datacarrier=0)
 #   L1-B: BTC — SHA-256d z narzutem OP_RETURN (mempool.space)
 # Po cutoverze publiczne mempoole OFF (chyba że allow_public_mempool_telemetry).
 # Pełna suwerenność = własny węzeł / Electrum.
@@ -279,7 +279,7 @@ class ConfigManager:
         except Exception:
             default_lang = "en"
         return {
-            "version": APP_VERSION, "language": default_lang, "first_run_completed": False, "allow_public_mempool_telemetry": True, "fetch_btc_price": True, "fetch_xtb_price": False, "fetch_xtb_price_opt_in": False, "hud_show_price_xtb": True, "node_rpc_allow_insecure_ssl": False, "app_mode": "full", "line_1_enabled": True, "prompt_line_1": "'adepthus-was-here' '@' 'timechain'", "line_2_enabled": True, "prompt_line_2": "d MMMM yyyy HH:mm | '₿eattime' @ | 'XTB:' %blockheight%", "line_3_enabled": True, "prompt_line_3": "'Hash XTB:' %hash%", "line_4_enabled": True, "prompt_line_4": "'Seal:' %seal% | 'UTXO:' %utxo%", "line_5_enabled": True, "prompt_line_5": "'BTC:' %blockheight_b% | 'Hash BTC:' %hash_b%", "line_6_enabled": False, "prompt_line_6": "dd.MM.yyyy HH:mm:ss 'Beattime' @ 'XTB:' %blockheight%", "generate_glyphs": True, "glyph_seed": "adepthus-was-here", "glyph_type": "text", "glyph_private_key": "", "glyph_public_key": "", "active_glyph_profile": "Domyślny", "glyph_profiles": [{"name": "Domyślny", "glyph_type": "text", "glyph_seed": "adepthus-was-here", "glyph_private_key": "", "glyph_public_key": ""}], "font_family": "Segoe UI", "base_font_size": 15, "font_weight": "bold", "font_slant": "roman", "text_color": "white", "use_outline": True, "outline_color": "#333333", "outline_thickness": 2, "shadow_style": "outline", "shadow_direction": "down-right", "line_1_align": "left", "line_2_align": "left", "line_3_align": "left", "line_4_align": "left", "line_5_align": "left", "line_6_align": "left", "lock_position": False, "always_on_top": True, "display_full_hash": False, "capture_folder": os.path.join(os.path.expanduser("~"), "Timechain_Captures"), "capture_filename_prefix": "timechain_capture_%blockheight%_", "use_capture_filename_prefix": True, "hide_widget_on_capture": True, "capture_screen": "Wszystkie ekrany", "watermark_style": "tiled", "watermark_arranged_count": 5, "watermark_opacity": 30, "watermark_angle": 30, "watermark_use_shadow": False, "watermark_auto_scale": True, "watermark_qr_code_size": 150, "watermark_qr_position": "center", "video_duration": 10, "gif_duration": 7, "auto_color_inversion": False, "brightness_threshold": 128, "data_fetch_interval_s": 60, "use_custom_node": False, "custom_node_url": "http://127.0.0.1:8332", "custom_node_user": "", "custom_node_pass": "", "dual_chain_enabled": False, "chain_a_name": "XTB (Blake2b)", "chain_a_mempool_url": "https://mempool.guide", "chain_b_name": "BTC (SHA-256d)", "chain_b_mempool_url": "https://mempool.space", "use_custom_node_b": False, "custom_node_b_url": "http://127.0.0.1:8333", "custom_node_b_user": "", "custom_node_b_pass": "", "pyblock_command": "python -m pyblock" if _is_windows() else "pyblock", "last_position": "+100+100", "about_show_qr_code": True, "about_qr_code_size": 120, "veritas_include_seal": False, "veritas_epistemic_tag": "", "status_bar_color_ok": "#F5A623", "status_bar_color_err": "#E74C3C", "veritas_always_seal": False, "auto_update_check": False, "ots_enabled": False, "ots_calendar_url": "https://a.pool.opentimestamps.org", "ots_auto_submit": True, "rfc3161_enabled": False, "rfc3161_server_url": "https://freetsa.org/tsr", "rfc3161_ca_cert": "", "flower_enabled": True, "flower_opacity": 35, "flower_thickness": 1.2, "flower_tilt": 65, "flower_scale": 70, "flower_density": 2, "flower_yaw": 0, "flower_horizon": 12, "flower_glow": True, "flower_spheres": False, "flower_pulse": True, "cube_shadow": True, "flower_shadow_opacity": 45, "opreturn_enabled": False, "opreturn_payload_prefix": "VERITAS:", "opreturn_max_bytes": 80, "opreturn_use_bitcoin_core": False, "bitcoin_core_rpc_url": "http://127.0.0.1:8332", "bitcoin_core_rpc_user": "", "bitcoin_core_rpc_pass": "", "opreturn_fee_sat_per_vb": 15,             "hud_show_sovereignty_countdown": True,
+            "version": APP_VERSION, "language": default_lang, "first_run_completed": False, "allow_public_mempool_telemetry": True, "fetch_btc_price": True, "fetch_xtb_price": False, "fetch_xtb_price_opt_in": False, "hud_show_price_xtb": True, "node_rpc_allow_insecure_ssl": False, "app_mode": "full", "line_1_enabled": True, "prompt_line_1": "'adepthus-was-here' '@' 'timechain'", "line_2_enabled": True, "prompt_line_2": "d MMMM yyyy HH:mm | '₿eattime' @ | 'XBT:' %blockheight%", "line_3_enabled": True, "prompt_line_3": "'Hash XBT:' %hash%", "line_4_enabled": True, "prompt_line_4": "'Seal:' %seal% | 'UTXO:' %utxo%", "line_5_enabled": True, "prompt_line_5": "'BTC:' %blockheight_b% | 'Hash BTC:' %hash_b%", "line_6_enabled": False, "prompt_line_6": "dd.MM.yyyy HH:mm:ss 'Beattime' @ 'XBT:' %blockheight%", "generate_glyphs": True, "glyph_seed": "adepthus-was-here", "glyph_type": "text", "glyph_private_key": "", "glyph_public_key": "", "active_glyph_profile": "Domyślny", "glyph_profiles": [{"name": "Domyślny", "glyph_type": "text", "glyph_seed": "adepthus-was-here", "glyph_private_key": "", "glyph_public_key": ""}], "font_family": "Segoe UI", "base_font_size": 15, "font_weight": "bold", "font_slant": "roman", "text_color": "white", "use_outline": True, "outline_color": "#333333", "outline_thickness": 2, "shadow_style": "outline", "shadow_direction": "down-right", "line_1_align": "left", "line_2_align": "left", "line_3_align": "left", "line_4_align": "left", "line_5_align": "left", "line_6_align": "left", "lock_position": False, "always_on_top": True, "display_full_hash": False, "capture_folder": os.path.join(os.path.expanduser("~"), "Timechain_Captures"), "capture_filename_prefix": "timechain_capture_%blockheight%_", "use_capture_filename_prefix": True, "hide_widget_on_capture": True, "capture_screen": "Wszystkie ekrany", "watermark_style": "tiled", "watermark_arranged_count": 5, "watermark_opacity": 30, "watermark_angle": 30, "watermark_use_shadow": False, "watermark_auto_scale": True, "watermark_qr_code_size": 150, "watermark_qr_position": "center", "video_duration": 10, "gif_duration": 7, "auto_color_inversion": False, "brightness_threshold": 128, "data_fetch_interval_s": 60, "use_custom_node": False, "custom_node_url": "http://127.0.0.1:8332", "custom_node_user": "", "custom_node_pass": "", "dual_chain_enabled": False, "chain_a_name": "XBT (Blake2b)", "chain_a_mempool_url": "https://mempool.guide", "chain_b_name": "BTC (SHA-256d)", "chain_b_mempool_url": "https://mempool.space", "use_custom_node_b": False, "custom_node_b_url": "http://127.0.0.1:8333", "custom_node_b_user": "", "custom_node_b_pass": "", "pyblock_command": "python -m pyblock" if _is_windows() else "pyblock", "last_position": "+100+100", "about_show_qr_code": True, "about_qr_code_size": 120, "veritas_include_seal": False, "veritas_epistemic_tag": "", "status_bar_color_ok": "#F5A623", "status_bar_color_err": "#E74C3C", "veritas_always_seal": False, "auto_update_check": False, "ots_enabled": False, "ots_calendar_url": "https://a.pool.opentimestamps.org", "ots_auto_submit": True, "rfc3161_enabled": False, "rfc3161_server_url": "https://freetsa.org/tsr", "rfc3161_ca_cert": "", "flower_enabled": True, "flower_opacity": 35, "flower_thickness": 1.2, "flower_tilt": 65, "flower_scale": 70, "flower_density": 2, "flower_yaw": 0, "flower_horizon": 12, "flower_glow": True, "flower_spheres": False, "flower_pulse": True, "cube_shadow": True, "flower_shadow_opacity": 45, "opreturn_enabled": False, "opreturn_payload_prefix": "VERITAS:", "opreturn_max_bytes": 80, "opreturn_use_bitcoin_core": False, "bitcoin_core_rpc_url": "http://127.0.0.1:8332", "bitcoin_core_rpc_user": "", "bitcoin_core_rpc_pass": "", "opreturn_fee_sat_per_vb": 15,             "hud_show_sovereignty_countdown": True,
 
             # ── Block FX (sesja /7777): efekty "znaleziono blok" per łańcuch ──
             "blockfx_a_enabled": True,
@@ -833,11 +833,12 @@ class ConfigManager:
                         loaded_config[k] = loaded_config[k].replace("/block/", "/block/{block}").replace("{block}{block}", "{block}")
                     updated = True
 
-            # Ticker: L1-A = XTB (Blake2b / Knots), L1-B = BTC (SHA-256d / Core).
+            # Ticker: L1-A = XBT (Blake2b / Knots), L1-B = BTC (SHA-256d / Core).
             _old_a = (
                 "L1-A", "L1-A (BIP-110 Purity)", "Purity", "BIP-110",
                 "BITCOIN", "Bitcoin", "BITCOIN (Blake2b)", "BITCOIN (B2B)",
                 "BITCOIN (B2B — Blake2b)", "Bitcoin Blake2b",
+                "XTB", "XTB (Blake2b)",
             )
             _old_b = (
                 "L1-B", "L1-B (Core Standard)", "Core", "CORE",
@@ -935,7 +936,7 @@ class ConfigManager:
 
 
     def _migrate_nonkyc_opt_in(self) -> bool:
-        """MIGRATE_NONKYC_OPT_IN_2026_10_06: last XTB z api.nonkyc.io ujawnia IP giełdzie.
+        """MIGRATE_NONKYC_OPT_IN_2026_10_06: last XBT z api.nonkyc.io ujawnia IP giełdzie.
 
         Pobieranie jest wyłącznie świadomym opt-in. Krótko obowiązujące domyślne True
         było dopisywane do zapisanego configu bez decyzji użytkownika (merge domyślnych

@@ -547,7 +547,7 @@ class PyQtSettingsDialog(QDialog):
 
             # Tab 3 subtabs
             if hasattr(self, "data_subtabs"):
-                self.data_subtabs.setTabText(0, _t("settings.node_subtab_chain_a", default="🔗 XTB (Blake2b)"))
+                self.data_subtabs.setTabText(0, _t("settings.node_subtab_chain_a", default="🔗 XBT (Blake2b)"))
                 self.data_subtabs.setTabText(1, _t("settings.node_subtab_chain_b", default="🔗 BTC (SHA-256d)"))
                 raw_global_tab = _t("settings.node_subtab_global", default="🧅 Tor && Narzędzia Globalne")
                 # Escape single '&' so Qt renders literal ampersand instead of a hidden mnemonic
@@ -825,15 +825,15 @@ class PyQtSettingsDialog(QDialog):
         self.btn_spec = QPushButton("Specjalne...")
         self.setup_menu(self.btn_spec, [
             ("Glif", "%glyph%"), ("Swatch Time", '@'), 
-            ("Wysokość bloku XTB (Blake2b)", '%blockheight%'), ("Hash bloku XTB (Blake2b)", '%hash%'),
+            ("Wysokość bloku XBT (Blake2b)", '%blockheight%'), ("Hash bloku XBT (Blake2b)", '%hash%'),
             ("Wysokość bloku BTC (SHA-256d)", '%blockheight_b%'), ("Hash bloku BTC (SHA-256d)", '%hash_b%'),
             ("UTXO Anchor", '%utxo%'),
             ("Veritas Protocol", '%veritas%'), ("Seal ID", '%seal%'), 
             # FIX (sesja /7777): żywy prefix OP_RETURN — zmiana w ustawieniach
             # natychmiast odzwierciedla się w znaku wodnym
             ("Prefix OP_RETURN", '%prefix%'),
-            ("Notowanie XTB (katalog PyBLØCK)", '%xtb%'),
-            ("Cena XTB (BTCB2/USDT)", '%btcb2%'),
+            ("Notowanie XBT (katalog PyBLØCK)", '%xbt%'),
+            ("Cena XBT (XBT/USDT)", '%btcb2%'),
             ("Protocol Status", '%protocol_status%')
         ], self.insert_template_code)
 
@@ -1667,7 +1667,7 @@ class PyQtSettingsDialog(QDialog):
 
         if _bfx is not None:
             fx_grid = QGridLayout()
-            fx_grid.addWidget(QLabel("Motyw XTB (Blake2b):"), 0, 0)
+            fx_grid.addWidget(QLabel("Motyw XBT (Blake2b):"), 0, 0)
             self.combo_bf_theme_a = QComboBox()
             for tk, tp in _bfx.THEME_PALETTES.items():
                 self.combo_bf_theme_a.addItem(tp["label"], tk)
@@ -2200,11 +2200,11 @@ class PyQtSettingsDialog(QDialog):
         self.data_subtabs.setDocumentMode(True)
         configure_unclipped_tabs(self.data_subtabs, expanding=False)
 
-        self.subtab_chain_a = self._build_chain_subtab("a", "XTB (Blake2b)", "#c084fc", "#7c3aed")
+        self.subtab_chain_a = self._build_chain_subtab("a", "XBT (Blake2b)", "#c084fc", "#7c3aed")
         self.subtab_chain_b = self._build_chain_subtab("b", "BTC (SHA-256d)", "#f7931a", "#c26a0c")
         self.subtab_global = self._build_global_network_subtab()
 
-        self.data_subtabs.addTab(self.subtab_chain_a, "🔗 XTB (Blake2b)")
+        self.data_subtabs.addTab(self.subtab_chain_a, "🔗 XBT (Blake2b)")
         self.data_subtabs.addTab(self.subtab_chain_b, "🔗 BTC (SHA-256d)")
         self.data_subtabs.addTab(self.subtab_global, "🧅 Tor && Narzędzia Globalne")
 
@@ -2278,7 +2278,7 @@ class PyQtSettingsDialog(QDialog):
 
             hdr_card = QLabel(
                 "<span style='color:#c084fc; font-size:13px; font-weight:bold;'>"
-                "⚡ XTB — Bitcoin Blake2b (Łańcuch A / Rail A)"
+                "⚡ XBT — Bitcoin Blake2b (Łańcuch A / Rail A)"
                 "</span>"
             )
             note_lay.addWidget(hdr_card)
@@ -2545,7 +2545,7 @@ class PyQtSettingsDialog(QDialog):
             hdr_el = QLabel(f"<b style='color:#f59e0b; font-size:12.5px;'>⚡ 2. Serwer Electrum / Protokół Stratum (Fallback) — BTC (SHA-256d)</b>")
             self.hdr_el_b = hdr_el
         else:
-            hdr_el = QLabel(f"<b style='color:#f59e0b; font-size:12.5px;'>⚡ 2. Serwer Electrum / Protokół Stratum (Fallback) — XTB (Blake2b)</b>")
+            hdr_el = QLabel(f"<b style='color:#f59e0b; font-size:12.5px;'>⚡ 2. Serwer Electrum / Protokół Stratum (Fallback) — XBT (Blake2b)</b>")
             self.hdr_el_a = hdr_el
         ge_lay.addWidget(hdr_el)
 
@@ -2765,7 +2765,7 @@ class PyQtSettingsDialog(QDialog):
         gtel.addWidget(self.chk_show_btc_price)
 
         self.chk_fetch_xtb_price = QCheckBox(
-            "Pobieraj cenę XTB (BTCB2/USDT, NonKYC)"
+            "Pobieraj cenę XBT (XBT/USDT, NonKYC)"
         )
         self.chk_fetch_xtb_price.setChecked(
             bool(self.config.get("fetch_xtb_price", False))
@@ -2774,7 +2774,7 @@ class PyQtSettingsDialog(QDialog):
         self.vars["fetch_xtb_price"] = self.chk_fetch_xtb_price
         gtel.addWidget(self.chk_fetch_xtb_price)
 
-        self.chk_show_xtb_price = QCheckBox("Pokazuj cenę XTB na HUD")
+        self.chk_show_xtb_price = QCheckBox("Pokazuj cenę XBT na HUD")
         self.chk_show_xtb_price.setChecked(bool(self.config.get("hud_show_price_xtb", True)))
         self.vars["hud_show_price_xtb"] = self.chk_show_xtb_price
         gtel.addWidget(self.chk_show_xtb_price)
@@ -2790,9 +2790,9 @@ class PyQtSettingsDialog(QDialog):
         self.chk_fetch_xtb_price.toggled.connect(_xtb_price_together)
         self.chk_show_xtb_price.toggled.connect(_xtb_price_together)
         gtel.addWidget(QLabel(
-            "<span style='color:#94a3b8;'>Cena XTB to ostatnia transakcja pary BTCB2/USDT na NonKYC. "
+            "<span style='color:#94a3b8;'>Cena XBT to ostatnia transakcja pary XBT/USDT (dawniej BTCB2/USDT) na NonKYC. "
             "Zapytanie idzie do giełdy; przy włączonym Torze idzie przez Tor. "
-            "Katalog PyBLØCK zostaje osobno, w znaku wodnym jako %xtb%. Kurs giełdy wstawisz jako %btcb2%.</span>"
+            "Katalog PyBLØCK zostaje osobno, w znaku wodnym jako %xbt% (alias %xtb%). Kurs giełdy wstawisz jako %btcb2%.</span>"
         ))
 
         v_layout.addWidget(group_tel)
@@ -3318,7 +3318,7 @@ class PyQtSettingsDialog(QDialog):
             "<span style='color:#cbd5e1; font-size:11px; line-height:1.4;'>"
             "ℹ️ <b>Architektura Dual-Rail:</b> Kotwiczenie z nośnikiem danych <code>OP_RETURN</code> kierowane jest "
             "na szynę <b>BTC (SHA-256d)</b>, która natywnie wspiera wyjścia danych on-chain. "
-            "Szyna <b>XTB (Blake2b)</b> działa w profilu <code>datacarrier=0</code> i pełni rolę niezależnej szyny czasu i odniesienia."
+            "Szyna <b>XBT (Blake2b)</b> działa w profilu <code>datacarrier=0</code> i pełni rolę niezależnej szyny czasu i odniesienia."
             "</span>"
         )
         lbl_opr_note.setWordWrap(True)
@@ -5045,7 +5045,7 @@ class PyQtSettingsDialog(QDialog):
         self.hdr_chains.setStyleSheet("font-size: 13px; color: #58a6ff;")
         gch_lay.addWidget(self.hdr_chains)
 
-        lbl_chains_desc = QLabel("<i>Osobne powiadomienia dźwiękowe dla bloków XTB (L1-A, Blake2b) oraz BTC (L1-B, SHA-256d). Możliwość wyboru presetu syntezy lub podpięcia własnego pliku audio (.wav, .mp3).</i>")
+        lbl_chains_desc = QLabel("<i>Osobne powiadomienia dźwiękowe dla bloków XBT (L1-A, Blake2b) oraz BTC (L1-B, SHA-256d). Możliwość wyboru presetu syntezy lub podpięcia własnego pliku audio (.wav, .mp3).</i>")
         lbl_chains_desc.setWordWrap(True)
         lbl_chains_desc.setStyleSheet("color: #8b949e; margin-bottom: 6px;")
         gch_lay.addWidget(lbl_chains_desc)
@@ -5067,7 +5067,7 @@ class PyQtSettingsDialog(QDialog):
         """)
         lay_card_a = QVBoxLayout(card_a)
 
-        lbl_title_a = QLabel("<b>⚡ ŁAŃCUCH A: XTB (L1-A, Blake2b)</b>")
+        lbl_title_a = QLabel("<b>⚡ ŁAŃCUCH A: XBT (L1-A, Blake2b)</b>")
         lbl_title_a.setStyleSheet("color: #c084fc; font-size: 12px;")
         lay_card_a.addWidget(lbl_title_a)
 
@@ -6561,7 +6561,7 @@ class VeritasNotaryDeskDialog(QDialog):
                 from veritas_engine import compute_epistemic_mass
                 em_obj = compute_epistemic_mass(
                     confirmations_btc=0,
-                    confirmations_xtb=0,
+                    confirmations_xbt=0,
                     dual_rail_final=False,
                     fee_sats=0,
                     fidelity_bond_sats=0,
@@ -10478,7 +10478,7 @@ class PyQtMeshMonitorDialog(QDialog):
         self.table = QTableWidget()
         self.table.setColumnCount(8)
         self.table.setHorizontalHeaderLabels([
-            "Node ID", "Adres IP:Port", "Źródło", "Score Zaufania", "XTB (Blake2b) Blok", "BTC (SHA-256d) Blok", "Wiek (s)", "Szyfrowanie NK"
+            "Node ID", "Adres IP:Port", "Źródło", "Score Zaufania", "XBT (Blake2b) Blok", "BTC (SHA-256d) Blok", "Wiek (s)", "Szyfrowanie NK"
         ])
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setSelectionBehavior(self.table.SelectRows)

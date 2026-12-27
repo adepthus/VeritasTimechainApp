@@ -1116,7 +1116,7 @@ class KurantSoundResonator:
     def play_chain_sound(cls, chain: str, volume_factor: float = 1.0) -> None:
         """
         Odtwarza skonfigurowany dźwięk dla wskazanego łańcucha:
-        - 'a' / 'blake2b': XTB (L1-A, Blake2b)
+        - 'a' / 'blake2b': XBT (L1-A, Blake2b)
         - 'b' / 'core': Bitcoin Core SHA-256d (L1-B)
         Obsługuje wbudowane presety oraz zewnętrzne pliki audio .wav i .mp3.
         """

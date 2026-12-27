@@ -66,12 +66,16 @@ def nonkyc_last_price(body: Any) -> Optional[float]:
     return px
 
 
-def enable_xtb_market_quote(cfg: Any, enabled: bool) -> None:
+def enable_xbt_market_quote(cfg: Any, enabled: bool) -> None:
     """Linia HUD i zapytanie do NonKYC idą razem. Włączenie jest zgodą na to zapytanie."""
     on = bool(enabled)
     cfg.set("hud_show_price_xtb", on)
     cfg.set("fetch_xtb_price", on)
     cfg.set("fetch_xtb_price_opt_in", on)
+
+
+# Legacy alias for backward compatibility
+enable_xtb_market_quote = enable_xbt_market_quote
 
 
 def nonkyc_fetch_enabled(cfg: Any) -> bool:
@@ -89,7 +93,7 @@ def nonkyc_fetch_enabled(cfg: Any) -> bool:
         return False
 
 
-def fetch_nonkyc_xtb_last(session: Any, timeout: float = 5) -> Optional[float]:
+def fetch_nonkyc_xbt_last(session: Any, timeout: float = 5) -> Optional[float]:
     """GET publicznego tickera NonKYC XBT/USDT (fallback: legacy BTCB2/USDT) przez podaną sesję HTTP.
 
     Wołający przekazuje sesję z ConfigManager.get_requests_session(), więc przy
@@ -114,6 +118,10 @@ def fetch_nonkyc_xtb_last(session: Any, timeout: float = 5) -> Optional[float]:
         if getattr(resp2, "status_code", None) == 200:
             return nonkyc_last_price(resp2.json())
     return None
+
+
+# Legacy alias for backward compatibility
+fetch_nonkyc_xtb_last = fetch_nonkyc_xbt_last
 
 
 def sats_per_xbt(packages: Any) -> Optional[int]:
@@ -143,11 +151,11 @@ def usd_from_sats(btc_usd: float, sats_per_coin: int) -> float:
     return float(btc_usd) * (float(sats_per_coin) / 100_000_000.0)
 
 
-def format_xtb_quote(price_usd: float, sats_per_coin, ok: bool) -> str:
+def format_xbt_quote(price_usd: float, sats_per_coin, ok: bool) -> str:
     """Iloraz katalogu: ile sats za 1 XBT. Bez USD.
 
     ``price_usd`` jest ignorowany. BTC_USD × sats/1e8 wygląda jak kurs,
-    ale nie jest lastem BTCB2/USDT ani ceną szyny XTB.
+    ale nie jest lastem XBT/USDT ani ceną szyny XBT.
     """
     del price_usd
     try:
@@ -159,16 +167,20 @@ def format_xtb_quote(price_usd: float, sats_per_coin, ok: bool) -> str:
     return f"{sats:,} sats/XBT"
 
 
+# Legacy alias for backward compatibility
+format_xtb_quote = format_xbt_quote
+
+
 def format_catalog_sats_line(sats_per_coin, ok: bool) -> str:
-    """Linia HUD katalogu. Nigdy z dolarem i nigdy jako cena szyny XTB."""
-    body = format_xtb_quote(0, sats_per_coin, ok)
+    """Linia HUD katalogu. Nigdy z dolarem i nigdy jako cena szyny XBT."""
+    body = format_xbt_quote(0, sats_per_coin, ok)
     if body == "—":
         return "katalog PyBLØCK: —"
     return f"katalog PyBLØCK: {body}"
 
 
 def format_btcb2_market_line(last_price, *, fetching: bool = False, stale: bool = False) -> str:
-    """Last NonKYC BTCB2/USDT. Etykieta to token/rynek, nie szyna XTB."""
+    """Last NonKYC BTCB2/USDT. Etykieta to token/rynek, nie szyna XBT."""
     try:
         px = float(last_price or 0)
     except (TypeError, ValueError):
@@ -184,6 +196,7 @@ def format_btcb2_market_line(last_price, *, fetching: bool = False, stale: bool 
 _FALSE_RAIL_A = frozenset({
     "", "bitcoin", "bitcoin (blake2b)", "bitcoin (b2b)", "bitcoin (b2b — blake2b)",
     "bitcoin blake2b", "l1-a", "l1-a (bip-110 purity)", "purity", "bip-110", "core",
+    "xtb", "xtb (blake2b)",
 })
 _FALSE_RAIL_B = frozenset({
     "", "core", "bitcoin core", "core (sha-256d)", "l1-b", "l1-b (core standard)", "bitcoin",
@@ -191,38 +204,41 @@ _FALSE_RAIL_B = frozenset({
 
 
 def canonical_rail_label(slot: str, configured: str) -> str:
-    """Etykieta wysokości: A = szyna Blake2b (XTB), B = Bitcoin SHA-256d (BTC).
+    """Etykieta wysokości: A = szyna Blake2b (XBT), B = Bitcoin SHA-256d (BTC).
 
-    Zapisane BITCOIN / CORE / L1-A nie zostają — wyższa wysokość z mempool.guide
+    Zapisane BITCOIN / CORE / L1-A / XTB nie zostają — wyższa wysokość z mempool.guide
     nie jest „BITCOIN”, a ~tip Core nie jest „CORE” obok niej.
-    Poprawna własna etykieta (np. „XTB (Blake2b)”) zostaje.
+    Poprawna własna etykieta (np. „XBT (Blake2b)”) zostaje.
     """
     raw = str(configured or "").strip()
     key = raw.casefold()
     if slot == "a":
-        return "XTB" if key in _FALSE_RAIL_A else raw
+        return "XBT" if key in _FALSE_RAIL_A else raw
     return "BTC" if key in _FALSE_RAIL_B else raw
 
 
 _PROMPT_REWRITES = (
     ("'Block:' %blockheight_b%", "'BTC:' %blockheight_b%"),
-    ("'Block:' %blockheight%", "'XTB:' %blockheight%"),
-    ("BITCOIN (B2B — Blake2b)", "XTB"),
-    ("BITCOIN (Blake2b)", "XTB"),
-    ("BITCOIN (B2B)", "XTB"),
+    ("'Block:' %blockheight%", "'XBT:' %blockheight%"),
+    ("BITCOIN (B2B — Blake2b)", "XBT"),
+    ("BITCOIN (Blake2b)", "XBT"),
+    ("BITCOIN (B2B)", "XBT"),
+    ("XTB (Blake2b)", "XBT (Blake2b)"),
     ("CORE (SHA-256d)", "BTC"),
     ("Bitcoin Core", "BTC"),
-    ("L1-A:", "XTB:"),
+    ("L1-A:", "XBT:"),
     ("L1-B:", "BTC:"),
-    ("HashA:", "Hash XTB:"),
+    ("HashA:", "Hash XBT:"),
+    ("Hash XTB:", "Hash XBT:"),
     ("HashB:", "Hash BTC:"),
-    ("BITCOIN:", "XTB:"),
+    ("BITCOIN:", "XBT:"),
+    ("XTB:", "XBT:"),
     ("CORE:", "BTC:"),
 )
 
 
 def truthful_prompt_template(template: str) -> str:
-    """Stare stemple L1-A / BITCOIN / Block przy wysokości szyny A → XTB, L1-B / CORE → BTC."""
+    """Stare stemple L1-A / BITCOIN / Block / XTB przy wysokości szyny A → XBT, L1-B / CORE → BTC."""
     text = str(template or "")
     for old, new in _PROMPT_REWRITES:
         text = text.replace(old, new)
@@ -241,7 +257,7 @@ def format_block_hash_display(hash_val, full: bool = False) -> str:
 
 _FULL_HASH_RE = re.compile(r"\b([0-9a-fA-F]{64})\b")
 _BEATTIME_RE = re.compile(r"(?:[₿B]eattime)\s*(@\d{3})", re.IGNORECASE)
-_XTB_HEIGHT_RE = re.compile(r"\bXTB:\s*(\d+)\b")
+_XBT_HEIGHT_RE = re.compile(r"\b(?:XBT|XTB):\s*(\d+)\b")
 
 
 def abbreviate_hashes_for_hud(text: str, head: int = 8, tail: int = 8) -> str:
@@ -259,10 +275,10 @@ def abbreviate_hashes_for_hud(text: str, head: int = 8, tail: int = 8) -> str:
 
 
 def dedupe_hud_watermark_items(wm_items: Any) -> list:
-    """Usuwa zwięzłe duplikaty w stopce HUD (np. legacy linia 6 powtarzająca datę, Beattime i XTB z linii 2)."""
+    """Usuwa zwięzłe duplikaty w stopce HUD (np. legacy linia 6 powtarzająca datę, Beattime i XBT z linii 2)."""
     cleaned = []
     seen_exact = set()
-    seen_beat_xtb = set()
+    seen_beat_xbt = set()
     for item in wm_items or []:
         if not isinstance(item, (tuple, list)) or len(item) < 3:
             continue
@@ -274,13 +290,13 @@ def dedupe_hud_watermark_items(wm_items: Any) -> list:
         if norm in seen_exact:
             continue
         beat_m = _BEATTIME_RE.search(stripped)
-        xtb_m = _XTB_HEIGHT_RE.search(stripped)
+        xbt_m = _XBT_HEIGHT_RE.search(stripped)
         has_hash = ("hash" in stripped.casefold()) or bool(_FULL_HASH_RE.search(stripped))
-        if beat_m and xtb_m and not has_hash:
-            sig = (beat_m.group(1), xtb_m.group(1))
-            if sig in seen_beat_xtb:
+        if beat_m and xbt_m and not has_hash:
+            sig = (beat_m.group(1), xbt_m.group(1))
+            if sig in seen_beat_xbt:
                 continue
-            seen_beat_xtb.add(sig)
+            seen_beat_xbt.add(sig)
         seen_exact.add(norm)
         cleaned.append((line_num, line_text, align))
     return cleaned
@@ -307,7 +323,7 @@ def format_seal_display(seal_id, limit: int = 22) -> str:
 
 
 def bitcoin_halving_remaining(btc_height) -> Optional[Tuple[int, float]]:
-    """Bloki do halvingu Bitcoina (SHA-256d). Wysokość szyny XTB tu nie wchodzi."""
+    """Bloki do halvingu Bitcoina (SHA-256d). Wysokość szyny XBT tu nie wchodzi."""
     try:
         height = int(btc_height)
     except (TypeError, ValueError):
@@ -355,9 +371,9 @@ def fetch_xbt_sats_per_coin(session, timeout: float = 8.0) -> Optional[int]:
             timeout=timeout,
         )
         if resp.status_code != 200:
-            _LOG.warning("[XTB] MCP HTTP %s", resp.status_code)
+            _LOG.warning("[XBT] MCP HTTP %s", resp.status_code)
             return None
         return sats_per_xbt(_packages_from_mcp_body(resp.json()))
     except Exception as exc:
-        _LOG.warning("[XTB] MCP rentals_catalog: %s", exc)
+        _LOG.warning("[XBT] MCP rentals_catalog: %s", exc)
         return None

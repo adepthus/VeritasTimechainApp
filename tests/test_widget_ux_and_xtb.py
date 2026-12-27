@@ -165,10 +165,10 @@ def test_xtb_fetch_failure_reaches_terminal_state_not_stuck_fetching(qapp, monke
         pix.fill(Qt.transparent)
         w.canvas_widget.render(pix)
 
-        xtb_lines = [t for t in drawn_texts if t.startswith("XTB:  ")]
-        assert xtb_lines, f"Brak linii XTB na HUD: {drawn_texts}"
-        assert not any("pobieranie" in t.lower() or "fetching" in t.lower() for t in xtb_lines), (
-            f"Linia XTB utknęła w stanie pobierania: {xtb_lines}"
+        xbt_lines = [t for t in drawn_texts if t.startswith("XBT:  ")]
+        assert xbt_lines, f"Brak linii XBT na HUD: {drawn_texts}"
+        assert not any("pobieranie" in t.lower() or "fetching" in t.lower() for t in xbt_lines), (
+            f"Linia XBT utknęła w stanie pobierania: {xbt_lines}"
         )
     finally:
         w.close()
@@ -206,7 +206,7 @@ def test_pyblock_empty_catalog_hidden_on_hud(qapp, monkeypatch):
         assert not any("katalog PyBL" in t for t in drawn_texts), (
             f"Pusty katalog PyBLØCK nie powinien być malowany na HUD: {drawn_texts}"
         )
-        assert any("XTB:  $123.86" in t for t in drawn_texts)
+        assert any("XBT:  $123.86" in t for t in drawn_texts)
 
         # Gdy realny kurs katalogu jest dostępny, linia pojawia się czysto
         drawn_texts.clear()
@@ -223,16 +223,16 @@ def test_abbreviate_hashes_and_dedupe_hud_watermark_lines():
     h_xtb = "000000000000000002c8b6361370349c99b8049535bf7dca89732a2d0a571662"
     h_btc = "000000000000000000016492f9db89bddbdcacce260d9fb2ebc2765522793a31"
 
-    short_xtb = abbreviate_hashes_for_hud(f"XTB: 984830 | Hash XTB: {h_xtb}")
+    short_xtb = abbreviate_hashes_for_hud(f"XBT: 984830 | Hash XBT: {h_xtb}")
     assert h_xtb not in short_xtb
     assert "00000000…0a571662" in short_xtb
 
     items = [
         (1, "adepthus-was-here @ timechain Seal: 0x9cef7c63f05efd5f 7a76A10f", "center"),
-        (2, "5 grudnia 2026 01:19:19 | ₿eattime @055 | XTB: 984830", "center"),
-        (3, f"XTB: 984830 | Hash XTB: {h_xtb}", "center"),
+        (2, "5 grudnia 2026 01:19:19 | ₿eattime @055 | XBT: 984830", "center"),
+        (3, f"XBT: 984830 | Hash XBT: {h_xtb}", "center"),
         (5, f"BTC: 978807 | Hash BTC: {h_btc}", "center"),
-        (6, "05.12.2026 01:19:19 Beattime @055 XTB: 984830", "center"),
+        (6, "05.12.2026 01:19:19 Beattime @055 XBT: 984830", "center"),
     ]
     deduped = dedupe_hud_watermark_items(items)
     nums = [n for n, _, _ in deduped]
@@ -288,14 +288,14 @@ def test_offscreen_render_registers_hash_copy_zones_and_l3_inside_bounds(qapp):
 
         zones = w.canvas_widget._hud_copy_zones
         labels = {lbl: val for _, lbl, val in zones}
-        assert labels.get("Hash XTB") == h_xtb
+        assert labels.get("Hash XBT") == h_xtb
         assert labels.get("Hash BTC") == h_btc
         assert labels.get("Seal") == "0x9cef7c63f05efd5f"
 
-        # Sprawdź, że hover nad strefą Hash XTB zwraca właściwą strefę
-        xtb_rect = next(r for r, lbl, _ in zones if lbl == "Hash XTB")
-        center = QPoint(int(xtb_rect.center().x()), int(xtb_rect.center().y()))
+        # Sprawdź, że hover nad strefą Hash XBT zwraca właściwą strefę
+        xbt_rect = next(r for r, lbl, _ in zones if lbl == "Hash XBT")
+        center = QPoint(int(xbt_rect.center().x()), int(xbt_rect.center().y()))
         found = w.canvas_widget._get_hovered_copy_zone(center)
-        assert found is not None and found[1] == "Hash XTB" and found[2] == h_xtb
+        assert found is not None and found[1] == "Hash XBT" and found[2] == h_xtb
     finally:
         w.close()

@@ -299,13 +299,13 @@ def _coin(txid: str, vout: int = 0, amount: int = 20_000) -> dict:
     }
 
 
-def test_final_rejects_shared_outpoint_missing_word_and_xtb_payload():
+def test_final_rejects_shared_outpoint_missing_word_and_xbt_payload():
     shared = _coin("ab" * 32, 0)
     shared_rep = preflight_final_version(
         address=BIP86_ADDR,
         op_return_payload="VTS",
         utxos_btc=[shared],
-        utxos_xtb=[shared],
+        utxos_xbt=[shared],
         confirm_word="OSTATNIA",
     )
     assert shared_rep.ok is False
@@ -315,7 +315,7 @@ def test_final_rejects_shared_outpoint_missing_word_and_xtb_payload():
         address=BIP86_ADDR,
         op_return_payload="VTS",
         utxos_btc=[_coin("11" * 32, 0)],
-        utxos_xtb=[_coin("22" * 32, 1)],
+        utxos_xbt=[_coin("22" * 32, 1)],
         confirm_word="",
     )
     assert quiet.ok is False
@@ -325,13 +325,13 @@ def test_final_rejects_shared_outpoint_missing_word_and_xtb_payload():
         intent=DualChainIntent.FINAL,
         address=BIP86_ADDR,
         op_return_payload="VTS",
-        xtb_op_return_payload="nie",
+        xbt_op_return_payload="nie",
         utxos_btc=[_coin("11" * 32, 0)],
-        utxos_xtb=[_coin("22" * 32, 1)],
+        utxos_xbt=[_coin("22" * 32, 1)],
         final_confirm_word="OSTATNIA",
     ))
     assert dirty.ok is False
-    assert any(item.key == "xtb_datacarrier_zero" and not item.ok for item in dirty.items)
+    assert any(item.key == "xbt_datacarrier_zero" and not item.ok for item in dirty.items)
 
 
 def test_final_preflight_passes_on_two_outpoints():
@@ -340,7 +340,7 @@ def test_final_preflight_passes_on_two_outpoints():
         address=BIP86_ADDR,
         op_return_payload="VTS",
         utxos_btc=[_coin("11" * 32, 0)],
-        utxos_xtb=[_coin("22" * 32, 1)],
+        utxos_xbt=[_coin("22" * 32, 1)],
         final_confirm_word="OSTATNIA",
     ))
     assert report.ok is True, report.errors

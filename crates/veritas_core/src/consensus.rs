@@ -48,14 +48,14 @@ pub fn calculate_epistemic_mass(base_mass: f64, days_elapsed: f64, decay_lambda:
 /// Ordering index of public commitment revision cost ONLY; zero information on semantic truth.
 pub fn compute_irreversibility_mass(
     confirmations_btc: u64,
-    confirmations_xtb: u64,
+    confirmations_xbt: u64,
     dual_rail_final: bool,
     fee_sats: u64,
     fidelity_bond_sats: u64,
 ) -> f64 {
     let w_depth_b = (confirmations_btc as f64).ln_1p();
     let w_depth_a = if dual_rail_final || confirmations_btc == 0 {
-        (confirmations_xtb as f64).ln_1p()
+        (confirmations_xbt as f64).ln_1p()
     } else {
         0.0
     };
@@ -135,14 +135,14 @@ pub fn py_calculate_epistemic_mass(base_mass: f64, days_elapsed: f64, decay_lamb
 #[pyo3(name = "compute_irreversibility_mass")]
 pub fn py_compute_irreversibility_mass(
     confirmations_btc: u64,
-    confirmations_xtb: u64,
+    confirmations_xbt: u64,
     dual_rail_final: bool,
     fee_sats: u64,
     fidelity_bond_sats: u64,
 ) -> f64 {
     compute_irreversibility_mass(
         confirmations_btc,
-        confirmations_xtb,
+        confirmations_xbt,
         dual_rail_final,
         fee_sats,
         fidelity_bond_sats,

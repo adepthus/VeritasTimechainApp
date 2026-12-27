@@ -87,9 +87,10 @@ def test_catalog_usd_is_not_painted_as_xtb_or_btcb2():
     assert market == "BTCB2: $707.89"
     assert "XTB" not in market
     assert format_btcb2_market_line(0) == "BTCB2: — (pobieranie wyłączone)"
-    assert canonical_rail_label("a", "BITCOIN") == "XTB"
+    assert canonical_rail_label("a", "BITCOIN") == "XBT"
+    assert canonical_rail_label("a", "XTB (Blake2b)") == "XBT"
     assert canonical_rail_label("b", "CORE") == "BTC"
-    assert canonical_rail_label("a", "XTB (Blake2b)") == "XTB (Blake2b)"
+    assert canonical_rail_label("a", "XBT (Blake2b)") == "XBT (Blake2b)"
     assert canonical_rail_label("b", "BTC (SHA-256d)") == "BTC (SHA-256d)"
     assert format_block_hash_display("0" * 64, full=True) == "brak nagłówka"
     assert format_block_hash_display("", full=False) == "brak nagłówka"
@@ -100,10 +101,10 @@ def test_catalog_usd_is_not_painted_as_xtb_or_btcb2():
     assert format_seal_display("0x" + "ab" * 8) == "0x" + "ab" * 8
     tpl = truthful_prompt_template("'L1-A:' %blockheight% | 'HashA:' %hash% | 'Block:' %blockheight%")
     assert "L1-A" not in tpl
-    assert "XTB:" in tpl
-    assert "Hash XTB:" in tpl
+    assert "XBT:" in tpl
+    assert "Hash XBT:" in tpl
     assert "'Block:'" not in tpl
-    # 977260 (tip XTB) dawało 72 740 blk; halving Bitcoina liczy się z wysokości BTC.
+    # 977260 (tip XBT) dawało 72 740 blk; halving Bitcoina liczy się z wysokości BTC.
     assert bitcoin_halving_remaining(977260)[0] == 72740
     assert bitcoin_halving_remaining(971472)[0] == 78528
     assert bitcoin_halving_remaining(0) is None

@@ -87,18 +87,18 @@ def test_wallet_intent_final_enum_and_rail_target():
 
 
 def test_preflight_final_rejects_missing_balance_on_either_rail():
-    # Brak salda na XTB (L1-A)
-    rep_no_xtb = preflight_final_version(
+    # Brak salda na XBT (L1-A)
+    rep_no_xbt = preflight_final_version(
         address=BIP86_ADDR,
         op_return_payload=CANONICAL_PAYLOAD,
         fee_btc_sats=2121,
-        fee_xtb_sats=2121,
+        fee_xbt_sats=2121,
         utxos_btc=[_post_split_utxo_btc(10_000)],
-        utxos_xtb=[],
+        utxos_xbt=[],
         confirm_word="OSTATNIA",
     )
-    assert rep_no_xtb.ok is False
-    assert any(i.key == "xtb_protect_balance" and not i.ok for i in rep_no_xtb.items)
+    assert rep_no_xbt.ok is False
+    assert any(i.key == "xbt_protect_balance" and not i.ok for i in rep_no_xbt.items)
 
     # Brak salda na BTC (L1-B)
     rep_no_btc = preflight_final_version(
@@ -231,19 +231,19 @@ def test_ai_bundle_and_verify_dual_rail_final(tmp_path):
 
     l1_section = build_dual_rail_final_l1(
         btc_txid=TXID_BTC,
-        xtb_txid=TXID_XTB,
+        xbt_txid=TXID_XTB,
         op_return_payload=CANONICAL_PAYLOAD,
         btc_fee_sats=2121,
-        xtb_fee_sats=2121,
+        xbt_fee_sats=2121,
     )
     assert l1_section["intent"] == FINAL_DUAL_RAIL_INTENT
     assert l1_section["rail"] == FINAL_DUAL_RAIL_TARGET
     assert l1_section["btc_notary"]["sighash"] == "0x00"
     assert l1_section["btc_notary"]["op_return_hex"].startswith("6a")
     assert len(l1_section["btc_notary"]["op_return_hex"]) <= 166
-    assert l1_section["xtb_protect"]["sighash"] == "0x21"
-    assert l1_section["xtb_protect"]["datacarrier"] == 0
-    assert "op_return_hex" not in l1_section["xtb_protect"]
+    assert l1_section["xbt_protect"]["sighash"] == "0x21"
+    assert l1_section["xbt_protect"]["datacarrier"] == 0
+    assert "op_return_hex" not in l1_section["xbt_protect"]
 
     bundle = build_ai_bundle(
         content_path=str(content_file),
@@ -296,29 +296,106 @@ def test_ai_verify_rejects_invalid_dual_rail_final_bundles(tmp_path):
     # 2. Ten sam txid na obu szynach → błąd
     same_tx_l1 = build_dual_rail_final_l1(
         btc_txid=TXID_BTC,
-        xtb_txid=TXID_BTC,
+        xbt_txid=TXID_BTC,
         op_return_payload=CANONICAL_PAYLOAD,
     )
     errs_same, _ = validate_dual_rail_final_l1(same_tx_l1)
-    assert any("btc_notary.txid == l1.xtb_protect.txid" in e for e in errs_same)
+    assert any("btc_notary.txid == l1.xbt_protect.txid" in e for e in errs_same)
 
-    # 3. XTB z datacarrier != 0 lub sighash != 0x21 lub z op_return_hex → błąd
-    bad_xtb = build_dual_rail_final_l1(
+    # 3. XBT z datacarrier != 0 lub sighash != 0x21 lub z op_return_hex → błąd
+    bad_xbt = build_dual_rail_final_l1(
         btc_txid=TXID_BTC,
-        xtb_txid=TXID_XTB,
+        xbt_txid=TXID_XTB,
         op_return_payload=CANONICAL_PAYLOAD,
     )
-    bad_xtb["xtb_protect"]["sighash"] = "0x00"
-    bad_xtb["xtb_protect"]["datacarrier"] = 1
-    bad_xtb["xtb_protect"]["op_return_hex"] = "6a04deadbeef"
-    errs_xtb, _ = validate_dual_rail_final_l1(bad_xtb)
-    assert len(errs_xtb) >= 3
+    bad_xbt["xbt_protect"]["sighash"] = "0x00"
+    bad_xbt["xbt_protect"]["datacarrier"] = 1
+    bad_xbt["xbt_protect"]["op_return_hex"] = "6a04deadbeef"
+    errs_xbt, _ = validate_dual_rail_final_l1(bad_xbt)
+    assert len(errs_xbt) >= 3
 
     # 4. BTC z op_return_hex > 83 B (> 166 hex) → błąd
     bad_btc = build_dual_rail_final_l1(
         btc_txid=TXID_BTC,
-        xtb_txid=TXID_XTB,
+        xbt_txid=TXID_XTB,
         op_return_hex="6a4c51" + ("aa" * 81),  # 84 B skryptu = 168 hex
     )
     errs_btc, _ = validate_dual_rail_final_l1(bad_btc)
     assert any("83-byte standard limit" in e for e in errs_btc)
+
+
+def test_xbt_p2c_v1_taproot_silent_commitment_desktop_integration(tmp_path):
+    """XBT-P2C-v1: BIP-341 Taproot Silent Commitment (0 B on-chain data) in PSBT export & dual-rail bundle."""
+    from dual_chain_wallet import (
+        build_psbt_export_meta,
+        build_xbt_p2c_commit_meta,
+        verify_xbt_p2c_commit_meta,
+    )
+
+    priv = ec.PrivateKey(PRIV)
+    xonly = priv.get_public_key().xonly().hex()
+    bundle_digest = hashlib.sha256(b"veritas-desktop-final-manifest-root").hexdigest()
+
+    p2c = build_xbt_p2c_commit_meta(xonly, bundle_digest)
+    assert p2c["schema"] == "veritas_xbt_p2c_v1"
+    assert p2c["datacarrier"] == 0
+    assert p2c["onchain_data_bytes"] == 0
+    assert p2c["output_script_hex"].startswith("5120")
+    assert p2c["bech32m_address"].startswith("bc1p")
+    assert p2c["psbt_in_tap_merkle_root_keytype"] == "0x18"
+    ok_p2c, errs = verify_xbt_p2c_commit_meta(
+        p2c,
+        bundle_digest=bundle_digest,
+        expected_internal_pubkey_xonly=xonly,
+    )
+    assert ok_p2c is True
+    assert errs == []
+
+    # Wrong bundle_digest fails closed
+    ok_bad, errs_bad = verify_xbt_p2c_commit_meta(
+        p2c,
+        bundle_digest="00" * 32,
+        expected_internal_pubkey_xonly=xonly,
+    )
+    assert ok_bad is False and errs_bad
+
+    # PSBT export attaches xbt_p2c for FINAL and PROTECT without OP_RETURN on XBT
+    rep = preflight_final_version(
+        address=BIP86_ADDR,
+        op_return_payload=CANONICAL_PAYLOAD,
+        fee_btc_sats=2121,
+        fee_xbt_sats=2121,
+        utxos_btc=[_post_split_utxo_btc()],
+        utxos_xbt=[_post_split_utxo_xtb()],
+        confirm_word="OSTATNIA",
+    )
+    assert rep.ok is True
+    meta = build_psbt_export_meta(
+        WalletIntent.FINAL,
+        rep,
+        address=BIP86_ADDR,
+        fee_sats=2121,
+        op_return_payload=CANONICAL_PAYLOAD,
+        xbt_p2c_internal_pubkey=xonly,
+        xbt_p2c_bundle_digest=bundle_digest,
+    )
+    assert meta["xbt_p2c"]["output_script_hex"] == p2c["output_script_hex"]
+
+    # Dual-rail bundle with embedded XBT-P2C-v1 verifies cleanly offline
+    l1 = build_dual_rail_final_l1(
+        btc_txid=TXID_BTC,
+        xbt_txid=TXID_XTB,
+        op_return_payload=CANONICAL_PAYLOAD,
+        btc_fee_sats=2121,
+        xbt_fee_sats=2121,
+        xbt_p2c=p2c,
+    )
+    errs_l1, notes_l1 = validate_dual_rail_final_l1(l1)
+    assert errs_l1 == []
+    assert any("XBT-P2C-v1" in n for n in notes_l1)
+
+    # Legacy `xtb_protect` bundle still verifies (backward compatibility)
+    legacy_l1 = dict(l1)
+    legacy_l1["xtb_protect"] = legacy_l1.pop("xbt_protect")
+    errs_legacy, _ = validate_dual_rail_final_l1(legacy_l1)
+    assert errs_legacy == []

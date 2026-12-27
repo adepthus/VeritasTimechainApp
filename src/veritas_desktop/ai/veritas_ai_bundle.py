@@ -6,7 +6,7 @@ License: Apache-2.0 (see LICENSE and NOTICE).
 Delegates canonical bundle building, two-layer `bundle_digest` signing, and structural
 validation to `veritas_lite.veritas_ai_bundle` + `veritas_lite.extensions.dual_rail`,
 retaining only desktop config/proof helpers (`identity_from_config`, `seal_from_proof_dict`)
-and optional dual-rail (`confirmations_xtb`) mass parameters.
+and optional dual-rail (`confirmations_xbt`) mass parameters (plus BIP-341 `XBT-P2C-v1`).
 """
 from __future__ import annotations
 
@@ -20,7 +20,15 @@ ensure_veritas_lite()
 from veritas_lite.extensions.dual_rail import (  # noqa: E402, F401
     FINAL_DUAL_RAIL_INTENT,
     FINAL_DUAL_RAIL_TARGET,
+    PSBT_IN_TAP_MERKLE_ROOT_TYPE,
+    XBT_P2C_COMMIT_DOMAIN,
+    XBT_P2C_SCHEMA,
     build_dual_rail_final_l1,
+    compute_xbt_p2c_commitment,
+    compute_xbt_p2c_output,
+    tweak_xbt_p2c_privkey,
+    tweak_xbt_p2c_privkey_from_commitment,
+    verify_xbt_p2c_output,
 )
 from veritas_lite.veritas_ai_bundle import (  # noqa: E402, F401
     AUTHOR_COMMITMENT_FIELDS,
@@ -35,13 +43,23 @@ from veritas_lite.veritas_ai_bundle import (  # noqa: E402, F401
 from veritas_lite.veritas_engine import compute_epistemic_mass  # noqa: E402
 
 
+def _resolve_xbt_alias(xbt_val: Any, xtb_val: Any, name: str) -> Any:
+    if xbt_val is not None and xtb_val is not None:
+        if xbt_val != xtb_val:
+            raise ValueError(f"conflicting {name}_xbt and legacy {name}_xtb values")
+        return xbt_val
+    return xbt_val if xbt_val is not None else xtb_val
+
+
 def build_epistemic_mass_section(
     *,
     seal: Optional[Dict[str, Any]] = None,
     l1: Optional[Dict[str, Any]] = None,
     confirmations_btc: Optional[int] = None,
+    confirmations_xbt: Optional[int] = None,
     confirmations_xtb: Optional[int] = None,
     tip_height_btc: Optional[int] = None,
+    tip_height_xbt: Optional[int] = None,
     tip_height_xtb: Optional[int] = None,
     fidelity_bond_sats: int = 0,
     verifiability_state: Optional[str] = None,
@@ -54,6 +72,9 @@ def build_epistemic_mass_section(
     seal_d = seal if isinstance(seal, dict) else {}
     l1_d = l1 if isinstance(l1, dict) else {}
 
+    eff_confirmations_xbt = _resolve_xbt_alias(confirmations_xbt, confirmations_xtb, "confirmations")
+    eff_tip_height_xbt = _resolve_xbt_alias(tip_height_xbt, tip_height_xtb, "tip_height")
+
     is_dual_final = (
         l1_d.get("intent") == FINAL_DUAL_RAIL_INTENT
         and l1_d.get("rail") == FINAL_DUAL_RAIL_TARGET
@@ -62,9 +83,14 @@ def build_epistemic_mass_section(
     fee_sats = 0
     if is_dual_final:
         btc_n = l1_d.get("btc_notary") if isinstance(l1_d.get("btc_notary"), dict) else {}
-        xtb_p = l1_d.get("xtb_protect") if isinstance(l1_d.get("xtb_protect"), dict) else {}
+        if isinstance(l1_d.get("xbt_protect"), dict):
+            xbt_p = l1_d["xbt_protect"]
+        elif isinstance(l1_d.get("xtb_protect"), dict):
+            xbt_p = l1_d["xtb_protect"]
+        else:
+            xbt_p = {}
         try:
-            fee_sats = int(btc_n.get("fee_sats") or 0) + int(xtb_p.get("fee_sats") or 0)
+            fee_sats = int(btc_n.get("fee_sats") or 0) + int(xbt_p.get("fee_sats") or 0)
         except (TypeError, ValueError):
             fee_sats = 0
     else:
@@ -81,18 +107,21 @@ def build_epistemic_mass_section(
         else:
             confirmations_btc = 0
 
-    if confirmations_xtb is None:
-        confirmations_xtb = int(l1_d.get("confirmations_xtb") or 0)
+    if eff_confirmations_xbt is None:
+        if "confirmations_xbt" in l1_d:
+            eff_confirmations_xbt = int(l1_d.get("confirmations_xbt") or 0)
+        else:
+            eff_confirmations_xbt = int(l1_d.get("confirmations_xtb") or 0)
 
     bond_sats = int(fidelity_bond_sats or l1_d.get("fidelity_bond_sats") or 0)
 
     em = compute_epistemic_mass(
         confirmations_btc=int(confirmations_btc or 0),
-        confirmations_xtb=int(confirmations_xtb or 0),
+        confirmations_xbt=int(eff_confirmations_xbt or 0),
         anchor_height_btc=int(seal_d.get("height_b") or 0) or None,
         tip_height_btc=tip_height_btc,
-        anchor_height_xtb=(int(seal_d.get("height_a") or 0) or None) if is_dual_final else None,
-        tip_height_xtb=tip_height_xtb if is_dual_final else None,
+        anchor_height_xbt=(int(seal_d.get("height_a") or 0) or None) if is_dual_final else None,
+        tip_height_xbt=eff_tip_height_xbt if is_dual_final else None,
         dual_rail_final=is_dual_final,
         fee_sats=fee_sats,
         fidelity_bond_sats=bond_sats,
@@ -121,6 +150,7 @@ def build_ai_bundle(
     ai_claim: str = "",
     epistemic_mass: Optional[Dict[str, Any]] = None,
     confirmations_btc: Optional[int] = None,
+    confirmations_xbt: Optional[int] = None,
     confirmations_xtb: Optional[int] = None,
     fidelity_bond_sats: int = 0,
     verifiability_state: Optional[str] = None,
@@ -131,6 +161,8 @@ def build_ai_bundle(
     pqc_pubkey: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Build `veritas_ai_bundle_v1` via `veritas_lite`, supporting v2 hybrid PQC and desktop `dual_rail_final`."""
+    eff_confirmations_xbt = _resolve_xbt_alias(confirmations_xbt, confirmations_xtb, "confirmations")
+
     if l1 is None and dual_rail_final is not None:
         if dual_rail_final.get("intent") == FINAL_DUAL_RAIL_INTENT:
             l1 = dict(dual_rail_final)
@@ -165,13 +197,13 @@ def build_ai_bundle(
         eff_l1.get("intent") == FINAL_DUAL_RAIL_INTENT
         and eff_l1.get("rail") == FINAL_DUAL_RAIL_TARGET
     )
-    if epistemic_mass is None and (is_dual or confirmations_xtb is not None):
+    if epistemic_mass is None and (is_dual or eff_confirmations_xbt is not None):
         ident_d = bundle.get("identity") if isinstance(bundle.get("identity"), dict) else {}
         bundle["epistemic_mass"] = build_epistemic_mass_section(
             seal=bundle.get("seal"),
             l1=eff_l1,
             confirmations_btc=confirmations_btc,
-            confirmations_xtb=confirmations_xtb,
+            confirmations_xbt=eff_confirmations_xbt,
             fidelity_bond_sats=fidelity_bond_sats,
             verifiability_state=verifiability_state,
             verifiability_evidence=verifiability_evidence,

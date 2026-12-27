@@ -121,7 +121,7 @@ All cryptographic sealing, canonical bundle verification (`veritas_ai_bundle_v1`
 > *Strictly optional desktop UX layer for real-time Bitcoin / BLAKE2b block monitoring — never required, imported, or loaded by `veritas-lite`, CLI verification, or CI gates.*
 
 - **3D Glass Plate HUD (`3d_glass_plate`)** — layered atmospheric mist & optical overlays, L-reticle corner optics, rotating horological astrolabe, microcircuit data pulses, and proportional lower-chamber resizing (`40%–300%` via bottom-bezel drag, `Shift + Mouse Wheel`, right-click menu, or Customizer slider).
-- **70 Curated OpenGL Shaders (incl. 6 Cinema GGX PBR / ACES Filmic / Multi-Bounce RT Flagships)** — `u_raytrace_mode` (`Standard` / `High` / `Ultra RT`), Studio HDRI IBL, soft shadows, ambient occlusion, and multi-bounce reflection/refraction across *Golden Satoshi Monolith*, *Sovereign Coin PBR 3D*, *Liquid Gold Mercury Ocean*, *Raytraced Crystal Prism Chamber*, *BTC / XTB Dual-Chain Helix 3D*, and *Zero-Knowledge Cryptographic Dome*.
+- **70 Curated OpenGL Shaders (incl. 6 Cinema GGX PBR / ACES Filmic / Multi-Bounce RT Flagships)** — `u_raytrace_mode` (`Standard` / `High` / `Ultra RT`), Studio HDRI IBL, soft shadows, ambient occlusion, and multi-bounce reflection/refraction across *Golden Satoshi Monolith*, *Sovereign Coin PBR 3D*, *Liquid Gold Mercury Ocean*, *Raytraced Crystal Prism Chamber*, *BTC / XBT Dual-Chain Helix 3D*, and *Zero-Knowledge Cryptographic Dome*.
 
 ![3D Glass Plate HUD — Atmospheric Optics & Proportional Chamber](doc/media/hud_3d_glass_showcase.png)
 

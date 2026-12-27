@@ -73,7 +73,7 @@ Plik / manifest
     → publiczny Epistemic Exlibris
 ```
 
-Dual-chain: **L1-A (XTB / Blake2b)** chroni czysty pieniądz i fidelity bonds; **L1-B (BTC / Core)** nosi kotwice danych (`OP_RETURN`, kalendarze OTS). Tożsamość klucza jest wspólna; polityka mempoolu rozdziela ładunek — zgodnie z aksjomatem z `PHILOSOPHY.md` §5b.
+Dual-chain: **L1-A (XBT / Blake2b)** chroni czysty pieniądz, fidelity bonds i opcjonalny cichy commitment Taproot `XBT-P2C-v1` (`0 B` danych on-chain); **L1-B (BTC / Core)** nosi kotwice danych (`OP_RETURN`, kalendarze OTS). Tożsamość klucza jest wspólna; polityka mempoolu rozdziela ładunek — zgodnie z aksjomatem z `PHILOSOPHY.md` §5b.
 
 Zasada HUD: **Dowód > Cena** — kurs i mempool to telemetria rynkowa; nie wchodzą do pieczęci ani do exlibrisu.
 

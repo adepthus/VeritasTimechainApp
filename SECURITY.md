@@ -52,7 +52,7 @@ Entering a configured Duress PIN/passphrase instantly wipes all active cryptogra
 Every on-chain broadcast and timestamp seal is committed to an immutable append-only audit trail (`audit_trail.py`), cryptographically hashed and linked to prevent historical log tampering.
 
 ### 7. Invariant: Dual-Chain Key Path
-L1-A ticker is XTB (BLAKE2b, Bitcoin Knots, header v2 from height 961640, explorer mempool.guide). L1-B ticker is BTC (SHA-256d, Bitcoin Core, mempool.space). They can share a BIP-86 key path `m/86'/0'/0'`. They do not share a UTXO set. A spend that does not set `SIGHASH_UNIFIED` (`0x21`) can be replayed onto the other chain when the coins exist on both. Knots and Shrike (`github.com/privkeyio/shrike`) opt into that sighash. A leaked key is shared; the balances are not. `generate_dual_seal_id()` binds the two reported tips into one seal id. A node compromise on one URL does not create coins on the other.
+L1-A ticker is XBT (BLAKE2b, Bitcoin Knots, header v2 from height 961640, explorer mempool.guide, `datacarrier=0`, optional `XBT-P2C-v1` BIP-341 Taproot Silent Commitment with `0 B` on-chain data). L1-B ticker is BTC (SHA-256d, Bitcoin Core, mempool.space). They can share a BIP-86 key path `m/86'/0'/0'`. They do not share a UTXO set. A spend that does not set `SIGHASH_UNIFIED` (`0x21`) can be replayed onto the other chain when the coins exist on both. Knots and Shrike (`github.com/privkeyio/shrike`) opt into that sighash. A leaked key is shared; the balances are not. `generate_dual_seal_id()` binds the two reported tips into one seal id. A node compromise on one URL does not create coins on the other.
 
 Full rationale: [`doc/DUAL_CHAIN_IDENTITY_ARCHITECTURE.md`](doc/DUAL_CHAIN_IDENTITY_ARCHITECTURE.md)
 

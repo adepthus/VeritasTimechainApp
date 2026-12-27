@@ -124,7 +124,7 @@ def test_flagship_3d_presets_consume_raytracing_uniforms():
         "8. Sovereign ₿ Coin PBR 3D",
         "29. Liquid Gold Mercury Ocean",
         "30. Raytraced Crystal Prism Chamber",
-        "62. BTC / XTB Dual-Chain Helix 3D",
+        "62. BTC / XBT Dual-Chain Helix 3D",
         "63. Zero-Knowledge Cryptographic Dome",
         "65. Sovereign Black Hole Horizon ₿",
         "66. Quantum Sapphire Tesseract 4D",

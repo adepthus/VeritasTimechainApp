@@ -485,7 +485,7 @@ def test_delta_h_formula_pinned_numerically():
 
     score_dual, det_dual = compute_irreversibility_mass(
         anchor_height_btc=100, tip_height_btc=106,
-        anchor_height_xtb=200, tip_height_xtb=203,
+        anchor_height_xbt=200, tip_height_xbt=203,
         dual_rail_final=True, fee_sats=4242, fidelity_bond_sats=1_000_000,
     )
     expected = 1.5 * (
@@ -493,7 +493,7 @@ def test_delta_h_formula_pinned_numerically():
         + 0.25 * math.log(1 + 4242 / 1000)
         + 1.50 * math.log(1 + 1_000_000 / 100_000)
     )
-    assert (det_dual["confirmations_btc"], det_dual["confirmations_xtb"]) == (6, 3)
+    assert (det_dual["confirmations_btc"], det_dual["confirmations_xbt"]) == (6, 3)
     assert score_dual == pytest.approx(expected)
     assert det_dual["params_version"] == IRREVERSIBILITY_PARAMS_V1.version
 

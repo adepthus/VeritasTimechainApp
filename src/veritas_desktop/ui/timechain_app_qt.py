@@ -544,14 +544,15 @@ _XTB_KEEP_KEYS = (
 
 
 def _xtb_quote_requested(cfg) -> bool:
-    """HUD XTB albo token %xtb% w którejś linii znaku wodnego."""
+    """HUD XBT albo token %xbt% (legacy %xtb%) w którejś linii znaku wodnego."""
     if cfg is None:
         return False
     try:
         if cfg.get("hud_show_price_blake2b", False):
             return True
         for i in range(1, 7):
-            if "%xtb%" in str(cfg.get(f"prompt_line_{i}", "") or ""):
+            tpl = str(cfg.get(f"prompt_line_{i}", "") or "")
+            if "%xbt%" in tpl or "%xtb%" in tpl:
                 return True
     except Exception:
         return False
@@ -599,7 +600,7 @@ def _attach_xtb_quote(cfg, payload: dict, last_data: dict) -> None:
                         payload["price_usd"] = btc_usd
                         payload["sats_per_usd"] = int(100_000_000 / btc_usd)
         except Exception as conv_err:
-            logging.debug("[XTB] przeliczenie USD pominięte: %s", conv_err)
+            logging.debug("[XBT] przeliczenie USD pominięte: %s", conv_err)
             btc_usd = 0.0
     usd = usd_from_sats(btc_usd, int(sats))
     if usd > 0:
@@ -925,7 +926,7 @@ class APIFetchThread(QThread):
             try:
                 _attach_xtb_quote(cfg, payload, last_data if isinstance(last_data, dict) else {})
             except Exception as xtb_err:
-                logging.debug("[XTB] notowanie pominięte: %s", xtb_err)
+                logging.debug("[XBT] notowanie pominięte: %s", xtb_err)
             self.data_received.emit(height, hash_val, payload)
 
         # 1. PRIORYTET: Własny suwerenny node (JSON-RPC) — pełna suwerenność
@@ -2438,7 +2439,7 @@ class TimechainWidgetQt(QMainWindow):
                     grp_g.addAction(act)
                     mgra.addAction(act)
 
-            _bf_chain_submenu(menu_blockfx.addMenu("🔗 Łańcuch XTB (Blake2b)"), "a", "XTB (Blake2b)")
+            _bf_chain_submenu(menu_blockfx.addMenu("🔗 Łańcuch XBT (Blake2b)"), "a", "XBT (Blake2b)")
             _bf_chain_submenu(menu_blockfx.addMenu("🔗 Łańcuch BTC (SHA-256d)"), "b", "BTC (SHA-256d)")
 
         menu_fx.addSeparator()
@@ -2523,8 +2524,8 @@ class TimechainWidgetQt(QMainWindow):
             ("🛡️ Wskaźnik zaufania ECM", "hud_show_ecm"),
             ("📐 Warstwa rynkowa (cena/fee + edukacja: dowód > kurs)", "hud_show_market_layer"),
             ("🪙 Cena Bitcoin (BTC, SHA-256d)", "hud_show_price_core"),
-            ("⚡ Katalog PyBLØCK (sats/XBT) — nie cena szyny XTB", "hud_show_price_blake2b"),
-            ("📈 Cena XTB (BTCB2/USDT)", "hud_show_price_xtb"),
+            ("⚡ Katalog PyBLØCK (sats/XBT) — nie cena szyny XBT", "hud_show_price_blake2b"),
+            ("📈 Cena XBT (XBT/USDT)", "hud_show_price_xtb"),
             ("⏳ PyBlock: Odliczanie do Halvingu", "hud_show_pyblock_halving"),
             ("📊 PyBlock: Statystyki Mempoola", "hud_show_pyblock_mempool"),
             ("🌦️ PyBlock: Raport pogodowy", "hud_show_weather")
@@ -3665,6 +3666,7 @@ class TimechainWidgetQt(QMainWindow):
             '%seal%': format_seal_display(self.seal_id, limit=80),
             '%prefix%': opreturn_prefix,
             '%veritas%': "Veritas L3",
+            '%xbt%': _xtb_txt,
             '%xtb%': _xtb_txt,
             '%btcb2%': _btcb2_txt,
         }
@@ -3676,7 +3678,7 @@ class TimechainWidgetQt(QMainWindow):
                 if not template:
                     continue
                 import re
-                parts = re.split(r"(%glyph%|%blockheight%|%hash%|%blockheight_b%|%hash_b%|%utxo%|%veritas%|%seal%|%prefix%|%xtb%|%btcb2%|@|'[^']*')", template)
+                parts = re.split(r"(%glyph%|%blockheight%|%hash%|%blockheight_b%|%hash_b%|%utxo%|%veritas%|%seal%|%prefix%|%xbt%|%xtb%|%btcb2%|@|'[^']*')", template)
                 line_str = ""
                 for j, part in enumerate(parts):
                     if not part:
@@ -3977,7 +3979,7 @@ class TimechainWidgetQt(QMainWindow):
                 "Veritas P2P Mesh",
                 f"Pomyślnie rozgłoszono pieczęć do siatki P2P:\n\n"
                 f"Seal ID: {self.seal_id}\n"
-                f"XTB (Blake2b): #{h_a} | BTC (SHA-256d): #{h_b}\n"
+                f"XBT (Blake2b): #{h_a} | BTC (SHA-256d): #{h_b}\n"
                 f"Węzły połączone: {rt.snapshot().get('connections', 0)}"
             )
         except Exception as e:
@@ -5480,7 +5482,7 @@ def build_cube_hud_faces(parent) -> List[List[str]]:
             "WITNESS",
             _cube_hud_row("ID", ident),
             _cube_hud_row("WHEN", local_when),
-            _cube_hud_row("XTB", _cube_hud_height(getattr(parent, "blockheight", 0))),
+            _cube_hud_row("XBT", _cube_hud_height(getattr(parent, "blockheight", 0))),
             _cube_hud_row("BTC", _cube_hud_height(getattr(parent, "blockheight_b", 0))),
             _cube_hud_row("HASH", f"{hx}|{hb}"),
         ]
@@ -10758,8 +10760,8 @@ class TimechainCanvasWidget(QWidget):
                     painter.setFont(font_block)
                     col_a = self._get_chain_color(cfg, "chain_a_color", c_highlight, neon_theme, is_chain_a=True)
                     h_show = parent.blockheight if int(getattr(parent, "blockheight", 0) or 0) > 0 else "—"
-                    self._draw_hud_text(painter, QRectF(left_x, display_rect.top() + y_offset, avail_w, 16), Qt.AlignLeft | Qt.AlignVCenter, f"XTB: {h_show}", font_block, col_a, hud_shadow)
-                    mark_x = left_x + painter.fontMetrics().width(f"XTB: {h_show}") + 8
+                    self._draw_hud_text(painter, QRectF(left_x, display_rect.top() + y_offset, avail_w, 16), Qt.AlignLeft | Qt.AlignVCenter, f"XBT: {h_show}", font_block, col_a, hud_shadow)
+                    mark_x = left_x + painter.fontMetrics().width(f"XBT: {h_show}") + 8
                     self._paint_chain_source_mark(painter, parent, mark_x, display_rect.top() + y_offset + 3, left_x + avail_w)
                     y_offset += 16
                 
@@ -10832,15 +10834,15 @@ class TimechainCanvasWidget(QWidget):
                             price_xtb_num = 0.0
                         xtb_color = QColor("#fbbf24")
                         if price_xtb_num > 0:
-                            xtb_text = _hud_t("hud.plate_price_xtb", "XTB:  ${price:,.2f}", price=price_xtb_num)
+                            xtb_text = _hud_t("hud.plate_price_xtb", "XBT:  ${price:,.2f}", price=price_xtb_num)
                         elif xtb_fetch_on and not xtb_attempted and not hud_offline:
-                            xtb_text = _hud_t("hud.plate_price_xtb_fetching", "XTB:  ... (pobieranie)")
+                            xtb_text = _hud_t("hud.plate_price_xtb_fetching", "XBT:  ... (pobieranie)")
                             xtb_color = QColor(251, 191, 36, 190)
                         elif xtb_fetch_on:
-                            xtb_text = _hud_t("hud.plate_price_xtb_unavailable", "XTB:  brak notowań")
+                            xtb_text = _hud_t("hud.plate_price_xtb_unavailable", "XBT:  brak notowań")
                             xtb_color = QColor(160, 174, 192, 215)
                         else:
-                            xtb_text = _hud_t("hud.plate_price_xtb_off", "XTB:  —")
+                            xtb_text = _hud_t("hud.plate_price_xtb_off", "XBT:  —")
                             xtb_color = QColor(148, 163, 184, 190)
                         painter.setFont(font_item)
                         self._draw_hud_text(painter, QRectF(left_x, display_rect.top() + y_offset, display_rect.width() - 20, 15), Qt.AlignLeft | Qt.AlignVCenter, xtb_text, font_item, xtb_color, hud_shadow)
@@ -11037,12 +11039,12 @@ class TimechainCanvasWidget(QWidget):
                         disp_line = abbreviate_hashes_for_hud(raw_line)
                         copy_meta = None
                         low_line = raw_line.casefold()
-                        if "hash xtb" in low_line and full_h_a and _is_valid_block_hash(full_h_a):
-                            copy_meta = ("Hash XTB", full_h_a)
+                        if ("hash xbt" in low_line or "hash xtb" in low_line) and full_h_a and _is_valid_block_hash(full_h_a):
+                            copy_meta = ("Hash XBT", full_h_a)
                         elif "hash btc" in low_line and full_h_b and _is_valid_block_hash(full_h_b):
                             copy_meta = ("Hash BTC", full_h_b)
                         elif full_h_a and full_h_a in raw_line and _is_valid_block_hash(full_h_a):
-                            copy_meta = ("Hash XTB", full_h_a)
+                            copy_meta = ("Hash XBT", full_h_a)
                         elif full_h_b and full_h_b in raw_line and _is_valid_block_hash(full_h_b):
                             copy_meta = ("Hash BTC", full_h_b)
                         hud_wm_rows.append((line_num, disp_line, align_mode, copy_meta))
