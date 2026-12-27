@@ -31,12 +31,24 @@ class _FakeMoveEvent:
 
 @pytest.fixture
 def widget(qapp):
+    from PyQt5 import sip
+    from PyQt5.QtCore import QEvent
+
     w = TimechainWidgetQt()
     w.resize(420, 360)
     w.config.set("widget_template", "3d_glass_plate")
     w.config.set("frame_ripples_enabled", True)
     w.canvas_widget.resize(420, 360)
-    return w
+    try:
+        yield w
+    finally:
+        try:
+            if not sip.isdeleted(w):
+                w.close()
+                w.deleteLater()
+        except RuntimeError:
+            pass
+        qapp.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
 def test_v4_ripples_config_defaults(qapp):

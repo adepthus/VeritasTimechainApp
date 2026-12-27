@@ -53,7 +53,6 @@ class _FakeWheelEvent:
 
 @pytest.fixture
 def widget(qapp):
-    import gc
     from PyQt5 import sip
     from PyQt5.QtCore import QEvent
 
@@ -72,7 +71,6 @@ def widget(qapp):
         except RuntimeError:
             pass
         qapp.sendPostedEvents(None, QEvent.DeferredDelete)
-        gc.collect()
 
 
 def test_v4_wheel_on_glass_plate_scales_window(widget):

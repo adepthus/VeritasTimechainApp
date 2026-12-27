@@ -85,6 +85,45 @@ def pytest_sessionfinish(session, exitstatus):
     gc.collect()
 
 
+_ACTIVE_TEST_MAIN_WIDGETS = []
+
+
+def _cleanup_tracked_main_widgets() -> None:
+    """Close and delete TimechainWidgetQt instances created in the current test via Qt C++ order.
+
+    Prevents cyclic Python GC from destroying unclosed QMainWindow/QOpenGLWidget/QStyleSheetStyle
+    trees out of order mid-session (which deterministically SIGSEGVs Qt5 offscreen on Linux Py3.10).
+    """
+    if not _ACTIVE_TEST_MAIN_WIDGETS:
+        return
+    refs = list(_ACTIVE_TEST_MAIN_WIDGETS)
+    _ACTIVE_TEST_MAIN_WIDGETS.clear()
+    if "PyQt5.QtWidgets" not in sys.modules:
+        return
+    try:
+        from PyQt5 import sip
+        from PyQt5.QtCore import QEvent
+        from PyQt5.QtWidgets import QApplication
+    except Exception:
+        return
+    app = QApplication.instance()
+    for ref in refs:
+        w = ref()
+        if w is None:
+            continue
+        try:
+            if not sip.isdeleted(w):
+                w.close()
+                w.deleteLater()
+        except RuntimeError:
+            pass
+    if app is not None:
+        try:
+            app.sendPostedEvents(None, QEvent.DeferredDelete)
+        except RuntimeError:
+            pass
+
+
 @pytest.fixture(autouse=True)
 def _isolated_user_home(tmp_path, monkeypatch):
     """Każdy test dostaje własny, pusty 'profil użytkownika' (V5) oraz izolowany backend keyring."""
@@ -140,6 +179,7 @@ def _isolated_user_home(tmp_path, monkeypatch):
     try:
         yield fake_home
     finally:
+        _cleanup_tracked_main_widgets()
         if _kr_mod is not None and prev_keyring is not None:
             try:
                 _kr_mod.set_keyring(prev_keyring)
@@ -158,6 +198,14 @@ def _pytest_configure_disable_hotkeys():
 try:
     import timechain_app_qt as _app  # noqa: E402
     try:
+        import weakref as _weakref
+        _orig_tw_init = _app.TimechainWidgetQt.__init__
+
+        def _tracked_tw_init(self, *a, **k):
+            _orig_tw_init(self, *a, **k)
+            _ACTIVE_TEST_MAIN_WIDGETS.append(_weakref.ref(self))
+
+        _app.TimechainWidgetQt.__init__ = _tracked_tw_init
         _app.TimechainWidgetQt.start_hotkey_listener = lambda self: None
         _app.TimechainWidgetQt.check_dependencies = lambda self: None
         _app.TimechainWidgetQt.check_first_run_onboarding = lambda self: None

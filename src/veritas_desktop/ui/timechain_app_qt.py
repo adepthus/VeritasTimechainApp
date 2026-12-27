@@ -3312,8 +3312,21 @@ class TimechainWidgetQt(QMainWindow):
         except Exception as e:
             logging.error(f"Błąd zapisu konfiguracji przy zamykaniu: {e}")
         try:
-            if hasattr(self, "anim_timer") and self.anim_timer:
-                self.anim_timer.stop()
+            for _t_name in ("api_timer", "sec_timer", "anim_timer"):
+                _t = getattr(self, _t_name, None)
+                if _t is not None and hasattr(_t, "stop"):
+                    _t.stop()
+            _canvas = getattr(self, "canvas_widget", None)
+            if _canvas is not None:
+                for _ct_name in ("anim_timer", "blink_timer"):
+                    _ct = getattr(_canvas, _ct_name, None)
+                    if _ct is not None and hasattr(_ct, "stop"):
+                        _ct.stop()
+                _sw = getattr(_canvas, "shader_widget", None)
+                if _sw is not None:
+                    _swt = getattr(_sw, "timer", None)
+                    if _swt is not None and hasattr(_swt, "stop"):
+                        _swt.stop()
         except Exception:
             pass
         try:
@@ -3363,10 +3376,11 @@ class TimechainWidgetQt(QMainWindow):
         except Exception:
             pass
         event.accept()
-        from PyQt5.QtWidgets import QApplication
-        app = QApplication.instance()
-        if app:
-            app.quit()
+        if not os.environ.get("VERITAS_HEADLESS_TESTING"):
+            from PyQt5.QtWidgets import QApplication
+            app = QApplication.instance()
+            if app:
+                app.quit()
         
     def position_dialog_next_to_me(self, dialog):
         """Pozycjonuje okno dialogowe obok głównego widgetu lub na środku ekranu, unikając nakładania się."""
