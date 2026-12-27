@@ -53,12 +53,26 @@ class _FakeWheelEvent:
 
 @pytest.fixture
 def widget(qapp):
+    import gc
+    from PyQt5 import sip
+    from PyQt5.QtCore import QEvent
+
     w = TimechainWidgetQt()
     w.resize(420, 360)
     w.config.set("widget_scale_factor", 1.0)
     w.canvas_widget.resize(420, 360)
     w.canvas_widget.cube_scale = 1.0
-    return w
+    try:
+        yield w
+    finally:
+        try:
+            if not sip.isdeleted(w):
+                w.close()
+                w.deleteLater()
+        except RuntimeError:
+            pass
+        qapp.sendPostedEvents(None, QEvent.DeferredDelete)
+        gc.collect()
 
 
 def test_v4_wheel_on_glass_plate_scales_window(widget):
