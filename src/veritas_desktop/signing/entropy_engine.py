@@ -18,6 +18,7 @@ import hashlib
 import hmac
 import logging
 import secrets
+from typing import Any, Callable, Dict, Optional
 
 try:
     from PyQt5.QtWidgets import (
@@ -138,17 +139,23 @@ class VeritasEntropyHarvester:
         self._raw_pool = bytearray()
         self.mouse_event_count = 0
         self.keystroke_event_count = 0
+        self.sensor_event_count = 0
         self.dice_rolls = []
         self._last_mouse_pos = None
         self._last_mouse_time_ns = None
         self._last_key_time_ns = None
+        self._last_sensor_frame: Optional[bytearray] = None
 
     def reset(self):
         """Resetuje stan zgromadzonej entropii (najpierw overwrite puli)."""
         wipe_buffer(self._raw_pool)
         self._raw_pool = bytearray()
+        if self._last_sensor_frame is not None:
+            wipe_buffer(self._last_sensor_frame)
+            self._last_sensor_frame = None
         self.mouse_event_count = 0
         self.keystroke_event_count = 0
+        self.sensor_event_count = 0
         self.dice_rolls.clear()
         self._last_mouse_pos = None
         self._last_mouse_time_ns = None
@@ -216,12 +223,60 @@ class VeritasEntropyHarvester:
         self._raw_pool.extend(packet)
         return True
 
+    def add_sensor_frame_bytes(
+        self,
+        raw_bytes: bytes,
+        *,
+        source: str = "camera_cmos",
+        max_sample_bytes: int = 16384,
+    ) -> float:
+        """Dodaje różnicowy szum fizyczny z klatki kamery CMOS / sensora jako źródło POMOCNICZE.
+
+        Zawsze mieszane później z `secrets.token_bytes(64)` w HKDF-SHA512 (nigdy zamiast CSPRNG).
+        Surowe kopie buforów tymczasowych są natychmiast zerowane przez `wipe_buffer()`.
+        """
+        import zlib
+
+        if not isinstance(raw_bytes, (bytes, bytearray, memoryview)) or len(raw_bytes) == 0:
+            raise ValueError("Pusta próbka danych sensora/kamery.")
+        now_ns = time.perf_counter_ns()
+        view = memoryview(raw_bytes)
+        stride = max(1, len(view) // max_sample_bytes)
+        sampled = bytearray(view[::stride][:max_sample_bytes])
+
+        if self._last_sensor_frame is not None:
+            n = min(len(sampled), len(self._last_sensor_frame))
+            diff = bytearray(sampled[i] ^ self._last_sensor_frame[i] for i in range(n))
+            wipe_buffer(self._last_sensor_frame)
+        else:
+            # Pierwsza klatka: różnice sąsiednich bajtów (statyczny czarny/biały obraz -> same zera)
+            if len(sampled) > 1:
+                diff = bytearray(sampled[i] ^ sampled[i - 1] for i in range(1, len(sampled)))
+            else:
+                diff = bytearray(sampled)
+        self._last_sensor_frame = sampled
+
+        compressed = zlib.compress(bytes(diff), 9)
+        eff_bytes = max(0, len(compressed) - 6)
+        # Konserwatywny limit: max 16 bitów z jednej klatki i nie więcej niż granica zlib
+        frame_bits = min(16.0, float(eff_bytes * 8))
+
+        digest = hashlib.sha512(
+            source.encode("utf-8") + now_ns.to_bytes(8, "big") + bytes(diff)
+        ).digest()
+        self._raw_pool.extend(digest)
+        wipe_buffer(diff)
+        if frame_bits > 0.0:
+            self.sensor_event_count += 1
+        return frame_bits
+
     def get_estimated_entropy_bits(self) -> float:
         """
         Konserwatywne szacowanie zgromadzonej entropii w bitach.
         - Ruch myszy: ~2.5 bita na zdarzenie ruchu.
         - Pisanie na klawiaturze: ~4.0 bity na naciśnięcie klawisza.
         - Rzut kością (1-6): log2(6) ≈ 2.585 bita na rzut.
+        - Klatka różnicowa CMOS / sensora: konserwatywnie max ~16.0 bitów na klatkę.
         
         Górna granica informacyjna: rozmiar paczki surowych danych po kompresji zlib
         (Shannonowski stopień kompresji) ogranicza naiwny estymator, zapobiegając
@@ -232,7 +287,8 @@ class VeritasEntropyHarvester:
         entropy_mouse = self.mouse_event_count * 2.5
         entropy_keyboard = self.keystroke_event_count * 4.0
         entropy_dice = len(self.dice_rolls) * math.log2(6)
-        naive_total = entropy_mouse + entropy_keyboard + entropy_dice
+        entropy_sensor = self.sensor_event_count * 16.0
+        naive_total = entropy_mouse + entropy_keyboard + entropy_dice + entropy_sensor
         
         # Kompresyjna górna granica min-entropii (Shannon)
         # zlib.compress na najwyższym poziomie daje górną granicę informacyjną
@@ -526,3 +582,82 @@ if HAS_PYQT5:
             self._csprng_only = False
             self._ready_emitted = False
             self.on_entropy_updated()
+
+
+CAMERA_AUXILIARY_ENTROPY_NOTICE = (
+    "AUXILIARY_ENTROPY: Różnicowy szum matrycy kamery CMOS jest mieszany przez HKDF-SHA512 "
+    "z 64 B świeżego CSPRNG systemu operacyjnego (nigdy nie zastępuje CSPRNG). "
+    "Surowe klatki nie są zapisywane na dysk i są natychmiast zerowane w RAM."
+)
+
+
+def harvest_camera_entropy_seed(
+    *,
+    camera_index: int = 0,
+    frame_count: int = 8,
+    requested_bytes: int = 32,
+    frame_provider: Optional[Callable[[], Any]] = None,
+) -> Dict[str, Any]:
+    """Zbiera pomocniczą entropię z różnic klatek kamery CMOS i miesza ją z OS CSPRNG (HKDF-SHA512).
+
+    Nigdy nie zapisuje surowych klatek na dysk i natychmiast zeruje bufory robocze w RAM.
+    """
+    if frame_count < 2 or frame_count > 64:
+        raise ValueError("frame_count musi należeć do zakresu [2, 64].")
+    if requested_bytes not in BIP39_ENTROPY_LENGTHS:
+        raise ValueError(f"requested_bytes musi należeć do {BIP39_ENTROPY_LENGTHS}.")
+
+    harvester = VeritasEntropyHarvester()
+    cap = None
+    frames_sampled = 0
+    total_frame_bits = 0.0
+    try:
+        if frame_provider is None:
+            try:
+                import cv2
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Pobieranie entropii z kamery wymaga opcjonalnego pakietu opencv-python (`cv2`)."
+                ) from exc
+            cap = cv2.VideoCapture(int(camera_index))
+            if not cap or not cap.isOpened():
+                raise RuntimeError(f"Nie można otworzyć kamery (index={camera_index}).")
+
+        for _ in range(int(frame_count)):
+            if frame_provider is not None:
+                frame = frame_provider()
+            else:
+                ok, frame = cap.read()
+                if not ok:
+                    frame = None
+            if frame is None:
+                break
+            if isinstance(frame, (bytes, bytearray, memoryview)):
+                raw_frame = bytes(frame)
+            elif hasattr(frame, "tobytes"):
+                raw_frame = frame.tobytes()
+            else:
+                raise TypeError(f"Nieobsługiwany format klatki kamery: {type(frame).__name__}")
+            total_frame_bits += harvester.add_sensor_frame_bytes(raw_frame, source="camera_cmos")
+            frames_sampled += 1
+
+        if frames_sampled < 2:
+            raise RuntimeError("Kamera zwróciła mniej niż 2 klatki do obliczenia szumu różnicowego.")
+
+        est_bits = harvester.get_estimated_entropy_bits()
+        seed_bytes = harvester.finalize_entropy(
+            requested_bytes=requested_bytes,
+            info=b"VeritasCameraSensorSeedV1",
+        )
+        return {
+            "seed_hex": seed_bytes.hex(),
+            "frames_sampled": frames_sampled,
+            "estimated_sensor_bits": round(est_bits, 2),
+            "raw_frame_bits_sum": round(total_frame_bits, 2),
+            "csprng_mixed": True,
+            "notice": CAMERA_AUXILIARY_ENTROPY_NOTICE,
+        }
+    finally:
+        if cap is not None:
+            cap.release()
+        harvester.wipe()

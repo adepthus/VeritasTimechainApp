@@ -342,14 +342,17 @@ class NotaryWidget(QWidget):
         opts_row = QHBoxLayout()
         self.chk_seal_receipt = QCheckBox("Eksportuj jednostronicowy Human Receipt (.md)", page)
         self.chk_seal_receipt.setChecked(True)
-        self.chk_seal_hybrid_pqc = QCheckBox("Podpis hybrydowy v2 (BIP-340 + SLH-DSA)", page)
+        self.chk_seal_hybrid_pqc = QCheckBox("Podpis hybrydowy v2 (BIP-340 + PQC)", page)
         self.chk_seal_hybrid_pqc.setChecked(False)
+        self.btn_seal_live_capture = QPushButton("Kamera / Sensor (Stream v1)...", page)
+        self.btn_seal_live_capture.clicked.connect(self._open_live_capture_dialog)
         self.btn_run_seal = QPushButton("Zapieczętuj (Seal)", page)
         self.btn_run_seal.setObjectName("PrimaryBtn")
         self.btn_run_seal.clicked.connect(lambda: self._start_seal(overwrite=False))
         opts_row.addWidget(self.chk_seal_receipt)
         opts_row.addWidget(self.chk_seal_hybrid_pqc)
         opts_row.addStretch(1)
+        opts_row.addWidget(self.btn_seal_live_capture)
         opts_row.addWidget(self.btn_run_seal)
         layout.addLayout(opts_row)
 
@@ -396,6 +399,46 @@ class NotaryWidget(QWidget):
         form.addWidget(btn_vc, 1, 2)
         layout.addLayout(form)
 
+        # Pinowanie kluczy autora i zewnętrznych weryfikatorów + skaner QR
+        grp_pins = QGroupBox("Pinowanie kluczy & Skaner QR (parytet v1.3.0 / UNPINNED_VERIFIER)", page)
+        pg = QGridLayout(grp_pins)
+        self.edit_verify_expected_pk = QLineEdit(grp_pins)
+        self.edit_verify_expected_pk.setFont(self._mono)
+        self.edit_verify_expected_pk.setPlaceholderText("expected_pubkey (64-hex BIP-340 autora)")
+        self.edit_verify_expected_pqc_pk = QLineEdit(grp_pins)
+        self.edit_verify_expected_pqc_pk.setFont(self._mono)
+        self.edit_verify_expected_pqc_pk.setPlaceholderText(
+            "expected_pqc_pubkey (64-hex SLH-DSA, Base64 ML-DSA-87 lub sha256:<64-hex>)"
+        )
+        self.edit_verify_verifier_pks = QLineEdit(grp_pins)
+        self.edit_verify_verifier_pks.setFont(self._mono)
+        self.edit_verify_verifier_pks.setPlaceholderText(
+            "expected_verifier_pubkeys (64-hex po przecinku dla CHALLENGED / SETTLED_*)"
+        )
+        self.edit_verify_verifier_pqc_pks = QLineEdit(grp_pins)
+        self.edit_verify_verifier_pqc_pks.setFont(self._mono)
+        self.edit_verify_verifier_pqc_pks.setPlaceholderText(
+            "expected_verifier_pqc_pubkeys (klucze PQC lub sha256: po przecinku)"
+        )
+        self.btn_verify_scan_qr = QPushButton("Skanuj QR (Kamera / Obraz)...", grp_pins)
+        self.btn_verify_scan_qr.clicked.connect(self._open_qr_scanner_dialog)
+        self.chk_verify_fail_closed_unpinned = QCheckBox(
+            "Fail-closed UNPINNED_VERIFIER (blokuj niepinowane SETTLED_*)", grp_pins
+        )
+        self.chk_verify_fail_closed_unpinned.setChecked(True)
+
+        pg.addWidget(QLabel("Pin autora BIP-340:", grp_pins), 0, 0)
+        pg.addWidget(self.edit_verify_expected_pk, 0, 1)
+        pg.addWidget(self.btn_verify_scan_qr, 0, 2)
+        pg.addWidget(QLabel("Pin autora PQC / sha256:", grp_pins), 1, 0)
+        pg.addWidget(self.edit_verify_expected_pqc_pk, 1, 1, 1, 2)
+        pg.addWidget(QLabel("Allowlista weryfik. BIP-340:", grp_pins), 2, 0)
+        pg.addWidget(self.edit_verify_verifier_pks, 2, 1, 1, 2)
+        pg.addWidget(QLabel("Allowlista weryfik. PQC:", grp_pins), 3, 0)
+        pg.addWidget(self.edit_verify_verifier_pqc_pks, 3, 1)
+        pg.addWidget(self.chk_verify_fail_closed_unpinned, 3, 2)
+        layout.addWidget(grp_pins)
+
         # Policy toggles (strict by default)
         pol_row = QHBoxLayout()
         self.chk_req_sig = QCheckBox("Require signature", page)
@@ -404,7 +447,7 @@ class NotaryWidget(QWidget):
         self.chk_req_env.setChecked(True)
         self.chk_req_canon = QCheckBox("Require canonical M_E", page)
         self.chk_req_canon.setChecked(True)
-        self.chk_req_pqc = QCheckBox("Require PQC (v2 SLH-DSA)", page)
+        self.chk_req_pqc = QCheckBox("Require PQC (v2 SLH-DSA / ML-DSA-87)", page)
         self.chk_req_pqc.setChecked(False)
         self.chk_check_v1 = QCheckBox("Offline CHECK-V1", page)
         self.chk_check_v1.setChecked(False)
@@ -723,9 +766,12 @@ class NotaryWidget(QWidget):
         self.spin_index.setRange(0, 1_000_000)
         btn_derive = QPushButton("Derywuj m/8374'", grp_der)
         btn_derive.clicked.connect(self._action_derive_key)
+        self.btn_camera_entropy = QPushButton("Entropia z kamery (CMOS)", grp_der)
+        self.btn_camera_entropy.clicked.connect(self._action_harvest_camera_entropy)
 
         dg.addWidget(QLabel("Seed hex:", grp_der), 0, 0)
         dg.addWidget(self.edit_seed_hex, 0, 1, 1, 5)
+        dg.addWidget(self.btn_camera_entropy, 0, 6)
         dg.addWidget(QLabel("account:", grp_der), 1, 0)
         dg.addWidget(self.spin_account, 1, 1)
         dg.addWidget(QLabel("role:", grp_der), 1, 2)
@@ -775,12 +821,22 @@ class NotaryWidget(QWidget):
         cg.addWidget(self.btn_copy_priv, 3, 3)
         layout.addWidget(grp_cur)
 
-        # Post-Quantum FIPS 205 keypair group (hybrydowy v2)
-        grp_pqc = QGroupBox("Klucz post-kwantowy FIPS 205 (SLH-DSA-SHA2-128s — hybrydowy v2)", page)
+        # Post-Quantum FIPS 205 / FIPS 204 keypair group (hybrydowy v2)
+        grp_pqc = QGroupBox("Klucz post-kwantowy FIPS 205 / FIPS 204 (SLH-DSA / ML-DSA-87 — hybrydowy v2)", page)
         pg = QGridLayout(grp_pqc)
+        self.combo_pqc_alg = QComboBox(grp_pqc)
+        for alg_name in self.controller.supported_pqc_algorithms():
+            label = (
+                "SLH-DSA-SHA2-128s (FIPS 205)"
+                if alg_name == "SLH-DSA-SHA2-128s"
+                else f"{alg_name} (FIPS 204 CNSA 2.0)"
+            )
+            self.combo_pqc_alg.addItem(label, alg_name)
+        self.combo_pqc_alg.currentIndexChanged.connect(self._refresh_pqc_backend_label)
+
         backend_name = self.controller.pqc_backend_name()
         self.lbl_pqc_backend = QLabel(
-            f"Backend FIPS 205: {backend_name}" if backend_name else "Backend FIPS 205: niedostępny",
+            f"Backend PQC: {backend_name}" if backend_name else "Backend PQC: niedostępny",
             grp_pqc,
         )
         self.lbl_pqc_backend.setFont(self._mono)
@@ -795,6 +851,7 @@ class NotaryWidget(QWidget):
         btn_clear_pqc.clicked.connect(self._clear_active_pqc_key)
 
         pqc_actions = QHBoxLayout()
+        pqc_actions.addWidget(self.combo_pqc_alg)
         pqc_actions.addWidget(self.lbl_pqc_backend)
         pqc_actions.addStretch(1)
         for b in (btn_gen_pqc, btn_load_pqc, btn_save_pqc, btn_clear_pqc):
@@ -807,6 +864,15 @@ class NotaryWidget(QWidget):
         btn_copy_pqc_pub = QPushButton("Kopiuj pqc_pubkey", grp_pqc)
         btn_copy_pqc_pub.clicked.connect(lambda: self._copy_text(self.edit_pqc_pub.text(), "pqc_pubkey"))
 
+        self.edit_pqc_fp = QLineEdit(grp_pqc)
+        self.edit_pqc_fp.setReadOnly(True)
+        self.edit_pqc_fp.setFont(self._mono)
+        self.edit_pqc_fp.setPlaceholderText("Kompaktowy pin sha256:<64-hex>...")
+        self.btn_copy_pqc_fp = QPushButton("Kopiuj sha256:", grp_pqc)
+        self.btn_copy_pqc_fp.clicked.connect(
+            lambda: self._copy_text(self.edit_pqc_fp.text(), "pqc_pubkey_fingerprint")
+        )
+
         self.edit_pqc_priv = QLineEdit(grp_pqc)
         self.edit_pqc_priv.setReadOnly(True)
         self.edit_pqc_priv.setFont(self._mono)
@@ -815,12 +881,15 @@ class NotaryWidget(QWidget):
         self.btn_reveal_pqc_priv.setCheckable(True)
         self.btn_reveal_pqc_priv.toggled.connect(self._toggle_pqc_privkey_visibility)
 
-        pg.addWidget(QLabel("pqc_pubkey (32 B hex):", grp_pqc), 1, 0)
+        pg.addWidget(QLabel("pqc_pubkey (hex / Base64):", grp_pqc), 1, 0)
         pg.addWidget(self.edit_pqc_pub, 1, 1)
         pg.addWidget(btn_copy_pqc_pub, 1, 2, 1, 2)
-        pg.addWidget(QLabel("pqc_privkey_hex (maskowany):", grp_pqc), 2, 0)
-        pg.addWidget(self.edit_pqc_priv, 2, 1)
-        pg.addWidget(self.btn_reveal_pqc_priv, 2, 2, 1, 2)
+        pg.addWidget(QLabel("Odcisk pinu (sha256:):", grp_pqc), 2, 0)
+        pg.addWidget(self.edit_pqc_fp, 2, 1)
+        pg.addWidget(self.btn_copy_pqc_fp, 2, 2, 1, 2)
+        pg.addWidget(QLabel("pqc_privkey_hex (maskowany):", grp_pqc), 3, 0)
+        pg.addWidget(self.edit_pqc_priv, 3, 1)
+        pg.addWidget(self.btn_reveal_pqc_priv, 3, 2, 1, 2)
         layout.addWidget(grp_pqc)
         layout.addStretch(1)
         return page
@@ -1050,11 +1119,103 @@ class NotaryWidget(QWidget):
         if path:
             self.edit_verify_content.setText(path)
 
+    def _open_live_capture_dialog(self) -> None:
+        from .camera_dialogs import LiveCaptureDialog
+
+        dlg = LiveCaptureDialog(
+            self.controller,
+            privkey_hex=self._active_privkey_hex,
+            pqc_privkey_hex=self._active_pqc_privkey_hex,
+            pqc_key_info=self._active_pqc_key_info,
+            parent=self,
+        )
+        if dlg.exec_() == dlg.Accepted and dlg.capture_result is not None:
+            res = dlg.capture_result
+            lines = [
+                f"OK — Zapieczętowano strumień VERITAS-STREAM-V1 ({res.source_kind})",
+                f"stream_id       : {res.stream_id}",
+                f"Plik strumienia : {res.stream_path}",
+                f"tree_root       : {res.tree_root}",
+                f"chunks / ckpts  : {res.chunk_count} / {res.checkpoint_count} (EOS={res.eos_sealed})",
+                f"signer_pubkey   : {res.signer_pubkey}",
+            ]
+            if res.pqc_alg:
+                lines.append(f"pqc_alg         : {res.pqc_alg}")
+            if res.pqc_pubkey:
+                lines.append(f"pqc_pubkey      : {res.pqc_pubkey}")
+            if res.anchor_after_block_hash:
+                lines.append(f"Time-Sandwich > : {res.anchor_after_block_hash}")
+            if res.ring_buffer_used:
+                lines.append(f"RAM ring-buffer : tak (odrzucono starszych: {res.dropped_ring_items})")
+            if res.bundle_path:
+                lines.append(f"Bundle          : {res.bundle_path}")
+                lines.append(f"bundle_digest   : {res.bundle_digest}")
+            lines.extend(["", res.analog_hole_notice])
+            self.txt_seal_output.setPlainText("\n".join(lines))
+            self.edit_chain_path.setText(res.stream_path)
+            self.lbl_status.setText(
+                f"Zapieczętowano VERITAS-STREAM-V1 ({res.chunk_count} próbek, EOS=True)."
+            )
+
+    def _open_qr_scanner_dialog(self) -> None:
+        from .camera_dialogs import CameraQRScannerDialog
+
+        dlg = CameraQRScannerDialog(self.controller, parent=self)
+        if dlg.exec_() == dlg.Accepted and dlg.scan_result is not None:
+            self.apply_scanned_qr_result(dlg.scan_result)
+
+    def apply_scanned_qr_result(self, res: dict) -> None:
+        """Apply a decoded & classified QR payload to Verify pin fields or details panel."""
+        classified = res.get("classified") or {}
+        kind = classified.get("kind", "unknown")
+        if kind == "pqc_pin" and classified.get("expected_pqc_pubkey"):
+            self.edit_verify_expected_pqc_pk.setText(str(classified["expected_pqc_pubkey"]))
+            self.chk_req_pqc.setChecked(True)
+            self.lbl_status.setText("Wczytano pin PQC z kodu QR.")
+        elif kind == "hex64_key" and classified.get("hex64"):
+            self.edit_verify_expected_pk.setText(str(classified["hex64"]))
+            self.lbl_status.setText("Wczytano klucz BIP-340 (64-hex) z kodu QR.")
+        elif kind in ("veritas_receipt", "veritas_uri"):
+            fields = classified.get("fields") or {}
+            if fields.get("expected_pubkey"):
+                self.edit_verify_expected_pk.setText(str(fields["expected_pubkey"]))
+            if fields.get("expected_pqc_pubkey"):
+                self.edit_verify_expected_pqc_pk.setText(str(fields["expected_pqc_pubkey"]))
+                self.chk_req_pqc.setChecked(True)
+            if fields.get("expected_verifier_pubkeys"):
+                v_raw = fields["expected_verifier_pubkeys"]
+                self.edit_verify_verifier_pks.setText(
+                    ",".join(v_raw) if isinstance(v_raw, list) else str(v_raw)
+                )
+            if fields.get("expected_verifier_pqc_pubkeys"):
+                vp_raw = fields["expected_verifier_pqc_pubkeys"]
+                self.edit_verify_verifier_pqc_pks.setText(
+                    ",".join(vp_raw) if isinstance(vp_raw, list) else str(vp_raw)
+                )
+            self.txt_verify_details.setPlainText(
+                f"Zeskanowano QR ({kind}):\n"
+                + "\n".join(f"  {k}: {v}" for k, v in fields.items())
+            )
+            self.lbl_status.setText(f"Wczytano metadane/piny Veritas z kodu QR ({kind}).")
+        elif kind == "psbt":
+            self.txt_verify_details.setPlainText(
+                f"Zeskanowano Air-Gap PSBT ({res.get('collected', 1)}/{res.get('total', 1)} ramek):\n"
+                f"{classified.get('psbt', '')}"
+            )
+            self.lbl_status.setText("Zrekonstruowano Air-Gap PSBT z kodów QR.")
+        else:
+            self.txt_verify_details.setPlainText(f"Zeskanowano QR (raw):\n{res.get('payload', '')}")
+            self.lbl_status.setText("Zeskanowano kod QR (nieznany schemat).")
+
     def _start_verify(self) -> None:
         bundle_path = self.edit_verify_bundle.text().strip()
         if not bundle_path:
             self.lbl_status.setText("Wybierz plik *.bundle.json do weryfikacji.")
             return
+        exp_pk = self.edit_verify_expected_pk.text().strip() or None
+        exp_pqc_pk = self.edit_verify_expected_pqc_pk.text().strip() or None
+        ver_pks = self.edit_verify_verifier_pks.text().strip() or None
+        ver_pqc_pks = self.edit_verify_verifier_pqc_pks.text().strip() or None
         self._run_background(
             "Fail-Closed Verify",
             self.controller.verify_bundle,
@@ -1065,6 +1226,11 @@ class NotaryWidget(QWidget):
                 "require_envelope_signature": self.chk_req_env.isChecked(),
                 "require_canonical_mass": self.chk_req_canon.isChecked(),
                 "require_pqc": self.chk_req_pqc.isChecked(),
+                "expected_pubkey": exp_pk,
+                "expected_pqc_pubkey": exp_pqc_pk,
+                "expected_verifier_pubkeys": ver_pks,
+                "expected_verifier_pqc_pubkeys": ver_pqc_pks,
+                "allow_unpinned_verifiers": not self.chk_verify_fail_closed_unpinned.isChecked(),
                 "run_check_v1": self.chk_check_v1.isChecked(),
             },
             on_success=self._render_verify_result,
@@ -1452,11 +1618,43 @@ class NotaryWidget(QWidget):
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "Błąd zapisu klucza", str(exc))
 
-    # ── PQC FIPS 205 Key actions ──────────────────────────────────────────────
+    def _action_harvest_camera_entropy(self) -> None:
+        self._run_background(
+            "Camera CMOS Auxiliary Entropy",
+            self.controller.harvest_camera_entropy,
+            kwargs={"camera_index": 0, "frame_count": 8},
+            on_success=self._on_camera_entropy_ready,
+        )
+
+    def _on_camera_entropy_ready(self, res: dict) -> None:
+        seed_hex = str(res.get("seed_hex") or "")
+        if seed_hex:
+            self.edit_seed_hex.setText(seed_hex)
+            self.lbl_status.setText(
+                f"Zebrano pomocniczą entropię CMOS ({res.get('frames_sampled', 0)} klatek, "
+                f"~{res.get('estimated_sensor_bits', 0)} b + 64 B CSPRNG -> seed m/8374')."
+            )
+
+    def _refresh_pqc_backend_label(self) -> None:
+        alg = self.combo_pqc_alg.currentData() or "SLH-DSA-SHA2-128s"
+        bname = self.controller.pqc_backend_name(alg=alg)
+        self.lbl_pqc_backend.setText(
+            f"Backend ({alg}): {bname}" if bname else f"Backend ({alg}): niedostępny"
+        )
+
+    # ── PQC FIPS 205 / FIPS 204 Key actions ───────────────────────────────────
     def _set_active_pqc_key(self, info: PqcKeyInfo, pqc_privkey_hex: str) -> None:
         self._active_pqc_key_info = info
         self._active_pqc_privkey_hex = pqc_privkey_hex
         self.edit_pqc_pub.setText(info.pqc_pubkey)
+        try:
+            fp = self.controller.pqc_pubkey_fingerprint(info.pqc_pubkey, alg=info.algorithm)
+        except ValueError:
+            fp = ""
+        self.edit_pqc_fp.setText(fp)
+        idx = self.combo_pqc_alg.findData(info.algorithm)
+        if idx >= 0:
+            self.combo_pqc_alg.setCurrentIndex(idx)
         self.edit_pqc_priv.setText(pqc_privkey_hex)
         self.btn_reveal_pqc_priv.setChecked(False)
         self.edit_pqc_priv.setEchoMode(QLineEdit.Password)
@@ -1465,23 +1663,26 @@ class NotaryWidget(QWidget):
         self._active_pqc_key_info = None
         self._active_pqc_privkey_hex = None
         self.edit_pqc_pub.clear()
+        self.edit_pqc_fp.clear()
         self.edit_pqc_priv.clear()
         self.btn_reveal_pqc_priv.setChecked(False)
-        self.lbl_status.setText("Wyczyszczono klucz PQC SLH-DSA z sesji UI.")
+        self.lbl_status.setText("Wyczyszczono klucz PQC z sesji UI.")
 
     def _toggle_pqc_privkey_visibility(self, checked: bool) -> None:
         self.edit_pqc_priv.setEchoMode(QLineEdit.Normal if checked else QLineEdit.Password)
         self.btn_reveal_pqc_priv.setText("Ukryj" if checked else "Pokaż")
 
     def _action_generate_pqc_key(self) -> None:
+        alg = self.combo_pqc_alg.currentData() or "SLH-DSA-SHA2-128s"
         try:
-            pub_hex, priv_hex = self.controller.generate_pqc_keypair()
+            pub_str, priv_hex = self.controller.generate_pqc_keypair(alg=alg)
             info = PqcKeyInfo(
-                pqc_pubkey=pub_hex,
-                backend_name=self.controller.pqc_backend_name(),
+                pqc_pubkey=pub_str,
+                algorithm=alg,
+                backend_name=self.controller.pqc_backend_name(alg=alg),
             )
             self._set_active_pqc_key(info, priv_hex)
-            self.lbl_status.setText("Wygenerowano nowy klucz FIPS 205 SLH-DSA-SHA2-128s.")
+            self.lbl_status.setText(f"Wygenerowano nowy klucz PQC ({alg}).")
         except (ValueError, RuntimeError, OSError) as exc:
             QMessageBox.warning(self, "Błąd generowania klucza PQC", str(exc))
 

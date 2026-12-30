@@ -502,6 +502,291 @@ class NotaryController:
 
         return tuple(getattr(pqc_core, "PQC_SUPPORTED_ALGS", (_PQC_ALG_SLH_DSA,)))
 
+    def pqc_pubkey_fingerprint(self, pqc_pubkey: str, *, alg: Optional[str] = None) -> str:
+        """Compute canonical `'sha256:<64-lower-hex>'` compact pin for a PQC pubkey."""
+        from veritas_lite import pqc_core
+        from veritas_lite.veritas_iteration_loop import sha256_hex
+
+        norm = _normalize_pqc_key_or_pin(pqc_pubkey)
+        if not norm:
+            raise ValueError("Pusty pqc_pubkey.")
+        if _SHA256_PIN_CI_RE.fullmatch(norm):
+            return norm
+        fp_fn = getattr(pqc_core, "pqc_pubkey_fingerprint", None)
+        if callable(fp_fn):
+            return str(fp_fn(norm, alg=alg))
+        # veritas-lite 1.2.2 fallback (SLH-DSA-SHA2-128s 64-lower-hex)
+        raw, err = pqc_core.validate_pqc_pubkey_hex(norm)
+        if err or raw is None:
+            raise ValueError(f"Nieprawidłowy pqc_pubkey: {err}")
+        return "sha256:" + sha256_hex(raw)
+
+    def qr_scanner_available(self) -> bool:
+        """Return True when optional OpenCV QR scanner (`cv2` + `numpy`) is available."""
+        from veritas_desktop.signing.airgap_qr import qr_scanner_available
+
+        return bool(qr_scanner_available())
+
+    def scan_qr_image(self, image_path: str) -> Dict[str, Any]:
+        """Decode QR code(s) from an image file and classify for Veritas Verify / Air-Gap PSBT."""
+        from veritas_desktop.signing.airgap_qr import (
+            AirGapQRFrameCollector,
+            classify_veritas_qr_payload,
+            decode_qr_from_image_file,
+        )
+
+        decoded = decode_qr_from_image_file(str(Path(image_path).expanduser().resolve()))
+        if not decoded:
+            raise ValueError("Nie wykryto żadnego kodu QR na wskazanym obrazie.")
+        collector = AirGapQRFrameCollector()
+        last_status: Dict[str, Any] = {}
+        for item in decoded:
+            last_status = collector.add_frame(item)
+            if last_status.get("complete"):
+                break
+        if not last_status.get("complete") or not last_status.get("payload"):
+            return {
+                "complete": False,
+                "collected": last_status.get("collected", 0),
+                "total": last_status.get("total", 0),
+                "missing": last_status.get("missing", []),
+                "raw_frames": decoded,
+                "classified": None,
+            }
+        payload = str(last_status["payload"])
+        return {
+            "complete": True,
+            "collected": last_status.get("collected", 1),
+            "total": last_status.get("total", 1),
+            "payload": payload,
+            "classified": classify_veritas_qr_payload(payload),
+        }
+
+    def harvest_camera_entropy(
+        self,
+        *,
+        camera_index: int = 0,
+        frame_count: int = 8,
+        frame_provider=None,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> Dict[str, Any]:
+        """Harvest auxiliary CMOS differential noise from camera mixed with OS CSPRNG via HKDF-SHA512."""
+        from veritas_desktop.signing.entropy_engine import harvest_camera_entropy_seed
+
+        _check_cancel(cancel_event)
+        res = harvest_camera_entropy_seed(
+            camera_index=camera_index,
+            frame_count=frame_count,
+            requested_bytes=32,
+            frame_provider=frame_provider,
+        )
+        _check_cancel(cancel_event)
+        return res
+
+    def seal_live_camera_capture(
+        self,
+        out_stream_path: str,
+        *,
+        stream_id: str,
+        privkey_hex: str,
+        pqc_privkey_hex: Optional[str] = None,
+        pqc_pubkey: Optional[str] = None,
+        pqc_alg: Optional[str] = None,
+        camera_index: int = 0,
+        max_frames: int = 5,
+        interval_s: float = 0.15,
+        checkpoint_interval: int = 5,
+        anchor_after_block_hash: Optional[str] = None,
+        ring_buffer_size: Optional[int] = None,
+        embed_payload: bool = False,
+        also_write_bundle: bool = True,
+        ai_claim: str = "",
+        overwrite: bool = False,
+        frame_provider=None,
+        cancel_event: Optional[threading.Event] = None,
+    ):
+        """Capture camera frames into a signed `VERITAS-STREAM-V1` (with EOS & Analog Hole notice)."""
+        from veritas_desktop.notary.live_capture import (
+            LiveSealedCaptureSession,
+            capture_camera_frames_cv2,
+        )
+
+        _check_cancel(cancel_event)
+        priv_bytes = _parse_privkey_hex(privkey_hex)
+        pqc_priv_bytes: Optional[bytes] = None
+        eff_pqc_alg: Optional[str] = pqc_alg
+        if pqc_privkey_hex is not None and pqc_privkey_hex.strip():
+            pqc_priv_bytes = _parse_pqc_privkey_hex(pqc_privkey_hex, alg=pqc_alg)
+            if eff_pqc_alg is None:
+                eff_pqc_alg = _infer_pqc_alg_from_privkey(pqc_priv_bytes)
+        norm_pqc_pub = _normalize_pqc_key_or_pin(pqc_pubkey)
+
+        frames = capture_camera_frames_cv2(
+            camera_index=camera_index,
+            max_frames=max_frames,
+            interval_s=interval_s,
+            frame_provider=frame_provider,
+        )
+        _check_cancel(cancel_event)
+        session = LiveSealedCaptureSession(
+            stream_id,
+            source_kind="camera_frames",
+            privkey=priv_bytes,
+            pqc_privkey=pqc_priv_bytes,
+            pqc_pubkey=norm_pqc_pub,
+            pqc_alg=eff_pqc_alg,
+            checkpoint_interval=checkpoint_interval,
+            anchor_after_block_hash=anchor_after_block_hash,
+            ring_buffer_size=ring_buffer_size,
+        )
+        for jpeg_bytes, w, h in frames:
+            _check_cancel(cancel_event)
+            session.ingest_camera_frame(
+                jpeg_bytes,
+                mime="image/jpeg",
+                width=w,
+                height=h,
+                embed_payload=embed_payload,
+            )
+        _check_cancel(cancel_event)
+        return session.freeze_and_seal(
+            out_stream_path,
+            also_write_bundle=also_write_bundle,
+            ai_claim=ai_claim,
+            overwrite=overwrite,
+        )
+
+    def seal_sensor_telemetry_file(
+        self,
+        sensor_jsonl_path: str,
+        out_stream_path: str,
+        *,
+        stream_id: str,
+        sensor_id: str = "sensor-0",
+        privkey_hex: str,
+        pqc_privkey_hex: Optional[str] = None,
+        pqc_pubkey: Optional[str] = None,
+        pqc_alg: Optional[str] = None,
+        checkpoint_interval: int = 8,
+        anchor_after_block_hash: Optional[str] = None,
+        ring_buffer_size: Optional[int] = None,
+        also_write_bundle: bool = True,
+        ai_claim: str = "",
+        overwrite: bool = False,
+        cancel_event: Optional[threading.Event] = None,
+    ):
+        """Strictly parse external sensor telemetry JSONL and seal as `VERITAS-STREAM-V1`."""
+        from veritas_desktop.notary.live_capture import (
+            LiveSealedCaptureSession,
+            parse_sensor_jsonl_lines,
+        )
+
+        _check_cancel(cancel_event)
+        src = Path(sensor_jsonl_path).expanduser().resolve()
+        if not src.is_file():
+            raise FileNotFoundError(f"Plik telemetrii sensora nie istnieje: {src}")
+        priv_bytes = _parse_privkey_hex(privkey_hex)
+        pqc_priv_bytes: Optional[bytes] = None
+        eff_pqc_alg: Optional[str] = pqc_alg
+        if pqc_privkey_hex is not None and pqc_privkey_hex.strip():
+            pqc_priv_bytes = _parse_pqc_privkey_hex(pqc_privkey_hex, alg=pqc_alg)
+            if eff_pqc_alg is None:
+                eff_pqc_alg = _infer_pqc_alg_from_privkey(pqc_priv_bytes)
+        norm_pqc_pub = _normalize_pqc_key_or_pin(pqc_pubkey)
+
+        with open(src, "r", encoding="utf-8") as fh:
+            samples = parse_sensor_jsonl_lines(fh)
+        _check_cancel(cancel_event)
+
+        session = LiveSealedCaptureSession(
+            stream_id,
+            source_kind="sensor_telemetry",
+            privkey=priv_bytes,
+            pqc_privkey=pqc_priv_bytes,
+            pqc_pubkey=norm_pqc_pub,
+            pqc_alg=eff_pqc_alg,
+            checkpoint_interval=checkpoint_interval,
+            anchor_after_block_hash=anchor_after_block_hash,
+            ring_buffer_size=ring_buffer_size,
+        )
+        for sample in samples:
+            _check_cancel(cancel_event)
+            session.ingest_sensor_sample(sample, sensor_id=sensor_id)
+        _check_cancel(cancel_event)
+        return session.freeze_and_seal(
+            out_stream_path,
+            also_write_bundle=also_write_bundle,
+            ai_claim=ai_claim,
+            overwrite=overwrite,
+        )
+
+    def seal_serial_sensor_capture(
+        self,
+        port: str,
+        out_stream_path: str,
+        *,
+        stream_id: str,
+        sensor_id: str = "serial-sensor",
+        baudrate: int = 115200,
+        max_samples: int = 16,
+        timeout_s: float = 2.0,
+        privkey_hex: str,
+        pqc_privkey_hex: Optional[str] = None,
+        pqc_pubkey: Optional[str] = None,
+        pqc_alg: Optional[str] = None,
+        checkpoint_interval: int = 8,
+        anchor_after_block_hash: Optional[str] = None,
+        ring_buffer_size: Optional[int] = None,
+        also_write_bundle: bool = True,
+        ai_claim: str = "",
+        overwrite: bool = False,
+        cancel_event: Optional[threading.Event] = None,
+    ):
+        """Read newline-delimited JSON samples from a Serial/COM sensor and seal as `VERITAS-STREAM-V1`."""
+        from veritas_desktop.notary.live_capture import (
+            LiveSealedCaptureSession,
+            read_serial_sensor_lines,
+        )
+
+        _check_cancel(cancel_event)
+        priv_bytes = _parse_privkey_hex(privkey_hex)
+        pqc_priv_bytes: Optional[bytes] = None
+        eff_pqc_alg: Optional[str] = pqc_alg
+        if pqc_privkey_hex is not None and pqc_privkey_hex.strip():
+            pqc_priv_bytes = _parse_pqc_privkey_hex(pqc_privkey_hex, alg=pqc_alg)
+            if eff_pqc_alg is None:
+                eff_pqc_alg = _infer_pqc_alg_from_privkey(pqc_priv_bytes)
+        norm_pqc_pub = _normalize_pqc_key_or_pin(pqc_pubkey)
+
+        samples = read_serial_sensor_lines(
+            port,
+            baudrate=baudrate,
+            max_samples=max_samples,
+            timeout_s=timeout_s,
+        )
+        _check_cancel(cancel_event)
+        session = LiveSealedCaptureSession(
+            stream_id,
+            source_kind="sensor_telemetry",
+            privkey=priv_bytes,
+            pqc_privkey=pqc_priv_bytes,
+            pqc_pubkey=norm_pqc_pub,
+            pqc_alg=eff_pqc_alg,
+            checkpoint_interval=checkpoint_interval,
+            anchor_after_block_hash=anchor_after_block_hash,
+            ring_buffer_size=ring_buffer_size,
+        )
+        for sample in samples:
+            _check_cancel(cancel_event)
+            session.ingest_sensor_sample(sample, sensor_id=sensor_id)
+        _check_cancel(cancel_event)
+        return session.freeze_and_seal(
+            out_stream_path,
+            also_write_bundle=also_write_bundle,
+            ai_claim=ai_claim,
+            overwrite=overwrite,
+        )
+
     def pqc_backend_name(self, *, alg: str = _PQC_ALG_SLH_DSA) -> Optional[str]:
         """Return active NIST FIPS 205 / FIPS 204 backend name for `alg`, or None if unavailable."""
         from veritas_lite.pqc_core import get_pqc_backend
