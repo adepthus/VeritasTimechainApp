@@ -31,7 +31,19 @@ Przy błędzie wywołania stdout jest pusty.
 | 1 | niezgodne |
 | 2 | błąd wywołania |
 
-Kontrakt między klientami to słowo na stdout. Stderr może nieść dokładnie jeden token i LF: `HASH_MISMATCH`, `SCHEMA`, `SEAL`, `SIGNATURE`, `LEGACY_NONCANONICAL`, `SCALAR_TRUTH`, `SELF_CERTIFIED`, `USAGE`. Przy zgodności stderr jest pusty. Pierwszy błąd wygrywa.
+Kontrakt między klientami to słowo na stdout. Stderr może nieść dokładnie jeden token i LF: `HASH_MISMATCH`, `SCHEMA`, `SEAL`, `SIGNATURE`, `SCORE_MISMATCH`, `LEGACY_NONCANONICAL`, `SCALAR_TRUTH`, `SELF_CERTIFIED`, `UNPINNED_VERIFIER`, `PQC_REQUIRED_DOWNGRADE_REJECTED`, `PQC_BACKEND_UNAVAILABLE`, `USAGE`. Przy zgodności stderr jest pusty. Pierwszy błąd wygrywa.
+
+### Opcjonalne flagi CLI (parytet `veritas-lite v1.2.2` / `v1.3.0`)
+
+Rdzeń profilu CHECK-V1 i format wyjścia (`zgodne`/`niezgodne`, kod `2` przy `USAGE`) pozostają niezmienione. Polecenie przyjmuje dodatkowo flagi twardego pinowania i trybu hybrydowego PQC:
+
+- `--require-pqc` — wymaga podpisu hybrydowego `veritas/bundle-sig/v2` (BIP-340 + `SLH-DSA-SHA2-128s` lub `ML-DSA-87` na `veritas-lite >= 1.3.0`) oraz atestacji `v2`; odrzuca downgrade do `v1` tokenem `PQC_REQUIRED_DOWNGRADE_REJECTED`.
+- `--expected-pubkey <64-lower-hex>` — pinuje klucz autora BIP-340.
+- `--expected-pqc-pubkey <pin>` — pinuje klucz PQC autora (64-hex `SLH-DSA`, 3456-znakowy Base64 `ML-DSA-87` lub kompaktowy odcisk `sha256:<64-hex>`); implikuje `--require-pqc`.
+- `--expected-verifier-pubkey <64-lower-hex>` i `--expected-verifier-pqc-pubkey <pin>` (powtarzalne / rozdzielane przecinkiem) — allowlista zewnętrznych weryfikatorów dla `CHALLENGED` / `SETTLED_*`. Bez nich CLI odrzuca stany zewnętrzne tokenem `UNPINNED_VERIFIER` (w trybie hybrydowym PQC wymagane są symetrycznie **obie** allowlisty).
+- `--allow-unpinned-verifiers` — jawny opt-out z blokady `UNPINNED_VERIFIER` (ostrzeżenie: brak ochrony przed kluczami Sybil jednego aktora).
+
+Parser JSON działa w trybie ścisłym (`veritas_lite._json_strict`), odrzucając duplikaty kluczy, `NaN`, `Infinity`, `-0.0`, nadmierną głębokość i BOM jako `SCHEMA`.
 
 ## Kontrole
 

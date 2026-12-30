@@ -23,6 +23,7 @@ The **Veritas Timechain Suite** is engineered from first principles according to
 | **Multisig Identity** | 2-of-3 Threshold Quorum | Hardware & software key quorum coordination with PSBT sign/merge workflows (`multisig_engine.py`). |
 | **Air-Gap Quarantine** | Sequential Chunked QR (`p{i}of{N}`) | Multi-frame sequential base64 PSBT QR encoding/decoding (`airgap_qr.py`) for offline signing; full BC-UR (CBOR + Luby Transform fountain codes) and camera scanner are on the roadmap, not yet implemented. |
 | **Notary-First Default** | Hardware Wallet / Air-Gap Default | `notary_first_mode=True`, `hot_wallet_opt_in=False`, `dual_wallet_allow_soft_sign=False` by default so hot BIP-39 software signing requires explicit user opt-in. |
+| **Layer 1 Provenance Core (`veritas-lite`)** | BIP-340 + FIPS 205 / FIPS 204 + RFC 8785 JCS | Delegates bundle signing (`veritas/bundle-sig/v1` and hybrid `v2`), strict JSON parsing (rejecting duplicate keys, `NaN`, `-0.0`), and `CHECK-V1` auditing to `veritas-lite>=1.2.2,<2.0.0`. Supports `SLH-DSA-SHA2-128s` (FIPS 205) and, on `veritas-lite>=1.3.0`, `ML-DSA-87` (FIPS 204 CNSA 2.0) with Base64 case preservation and compact `sha256:` key pinning. |
 
 ---
 
@@ -55,6 +56,11 @@ Every on-chain broadcast and timestamp seal is committed to an immutable append-
 L1-A ticker is XBT (BLAKE2b, Bitcoin Knots, header v2 from height 961640, explorer mempool.guide, `datacarrier=0`, optional `XBT-P2C-v1` BIP-341 Taproot Silent Commitment with `0 B` on-chain data). L1-B ticker is BTC (SHA-256d, Bitcoin Core, mempool.space). They can share a BIP-86 key path `m/86'/0'/0'`. They do not share a UTXO set. A spend that does not set `SIGHASH_UNIFIED` (`0x21`) can be replayed onto the other chain when the coins exist on both. Knots and Shrike (`github.com/privkeyio/shrike`) opt into that sighash. A leaked key is shared; the balances are not. `generate_dual_seal_id()` binds the two reported tips into one seal id. A node compromise on one URL does not create coins on the other.
 
 Full rationale: [`doc/DUAL_CHAIN_IDENTITY_ARCHITECTURE.md`](doc/DUAL_CHAIN_IDENTITY_ARCHITECTURE.md)
+
+### 8. Invariant: Symmetric Hybrid Verifier Pinning & Epistemic Boundary (`veritas-lite` Parity)
+- **Key-domain isolation:** Notary signing keys use untweaked `m/8374'` (`bip340-untweaked-xonly`); Taproot wallet keys (`m/86'`) are rejected fail-closed by `NotaryController.load_key_file()`.
+- **Symmetric `UNPINNED_VERIFIER` fail-closed CLI:** `veritas_ai_verify` and `veritas_check` CLIs reject `CHALLENGED` / `SETTLED_*` bundles by default unless caller-supplied `--expected-verifier-pubkey` allowlists are pinned (or `--allow-unpinned-verifiers` is passed). Under `--require-pqc` / PQC pinning, BOTH classical (`--expected-verifier-pubkey`) AND post-quantum (`--expected-verifier-pqc-pubkey`) verifier allowlists are required symmetrically so a compromised lattice or classical primitive alone cannot forge a hybrid settlement.
+- **Formal verification scope boundary:** The companion `veritas-lite` Lean 4 model verifies core state-machine and protocol invariants (`45` constructive theorems in `v1.2.2`; `78` constructive theorems in `v1.3.0`, `0 sorry`, `0 Classical.choice`, zero Mathlib), while runtime JSON/FFI/OS `fsync`/CPython memory zeroization remain outside the Lean 4 model and are covered by runtime tests and OS controls. Proof-of-Work anchors prove commitment irreversibility (`M_irreversibility`) only — never semantic truth (`dM_verifiability / dM_irreversibility = 0`).
 
 ---
 

@@ -66,6 +66,8 @@ gdzie poszczególne wyrazy mają postać:
 **Parametry projektowe (`IRREVERSIBILITY_PARAMS_V1`, `params_version = "irreversibility_params_v1"`):**  
 Stałe $\gamma(1) = 1.50$, $\gamma(0) = 1.00$, $0.25$, $1.50$, $1000$ i $100\,000$ są parametrami projektowymi warstwy L3 (UI / scoring), wybranymi arbitralnie — nie wynikają z konsensusu ani z modelu ataku. Są zebrane w jednym zestawie `veritas_engine.IRREVERSIBILITY_PARAMS_V1`, a paczka zapisuje `epistemic_mass.m_irreversibility.params_version`. **Wynik jest indeksem porządkującym, a nie jednostką fizyczną**; wyniki wolno porównywać wyłącznie w obrębie tej samej `params_version`.
 
+> **Uwaga architektoniczna (`v1` zamrożone vs. cel `irreversibility_params_v2`):** Sumowanie niewspółmiernych osi ($\Delta h_B$, $\Delta h_A$, $F_{\text{sats}}$, $B_{\text{sats}}$) arbitralnymi wagami narusza zasadę nieskalaryzacji Korzybskiego; dlatego `irreversibility_params_v1` jest zamrożone wyłącznie dla kompatybilności wstecznej profilu `CHECK-V1`. Docelowa specyfikacja **`irreversibility_params_v2`** (cel migracyjny opisany w specyfikacji `veritas-lite v1.3`, jeszcze nieaktywowany domyślnie w stabilnych paczkach `v1`) zastępuje ważony skalar nieskalaryzowanym wektorem składowych z częściowym porządkiem Pareto.
+
 **Własności matematyczne, uzasadnienie skali $\ln(1+x)$ i ograniczenia:**
 - **Uzasadnienie skali logarytmicznej $\ln(1 + x)$:**
   1. *Odzwierciedlenie wykładniczego spadku prawdopodobieństwa głębokiej reorganizacji PoW:* W modelu bezpieczeństwa łańcucha Proof-of-Work prawdopodobieństwo nadpisania historii maleje wykładniczo z głębokością potwierdzeń ($P_{\text{reorg}} \propto e^{-\lambda \Delta h}$), co w skali informacyjnej (natach nieodwracalności) przekłada się na wzrost $\ln(1 + \Delta h)$.
@@ -112,6 +114,8 @@ Schemat v1 jest **wyłącznie filtrem formalnym**: sprawdza składnię (klasy me
 - **nie zapobiega zmowie** dwóch lub więcej podmiotów, z których żaden nie jest autorem roszczenia.
 
 Autoryzacja weryfikatorów i odporność na zmowę należą do **zewnętrznego protokołu** (weryfikacja programu BitVM, rejestr kaucji, reguły kworum). Veritas jedynie przechowuje i pokazuje referencję (`evidence_ref`, `resolution_hash`, klucze). Dlatego każdy raport i linia HUD dla `SETTLED_*` zawiera jawną klauzulę `EXTERNAL_TRUST_NOTICE` (pole `m_verifiability.trust_boundary`): rozstrzygnięcie zależy od zewnętrznego mechanizmu `<mechanism>`. Veritas **nie utrzymuje** listy „zaufanych kluczy”.
+
+**Domknięcie granicy Sybil jednego aktora w CLI (`UNPINNED_VERIFIER`, parytet `veritas-lite v1.3.0`):** Sam warunek `verifier_pubkey != claimant_pubkey` blokuje wyłącznie samocertyfikację tym samym kluczem, ale nie odróżnia niezależnego weryfikatora od pary kluczy Sybil wygenerowanej przez autora. Dlatego weryfikatory CLI (`veritas_ai_verify`, `veritas_check`) domyślnie działają w trybie **fail-closed** (`UNPINNED_VERIFIER`) dla stanów `CHALLENGED` / `SETTLED_*`, wymagając jawnej allowlisty `--expected-verifier-pubkey` (a w trybie hybrydowym PQC `--require-pqc` symetrycznie **obu** allowlist: `--expected-verifier-pubkey` oraz `--expected-verifier-pqc-pubkey`, również w postaci skrótu `sha256:`), chyba że audytor świadomie przekaże `--allow-unpinned-verifiers`.
 
 ---
 

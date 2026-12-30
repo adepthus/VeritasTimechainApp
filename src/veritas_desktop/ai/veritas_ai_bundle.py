@@ -11,7 +11,8 @@ and optional dual-rail (`confirmations_xbt`) mass parameters (plus BIP-341 `XBT-
 from __future__ import annotations
 
 import importlib
-from typing import Any, Dict, List, Optional
+import inspect
+from typing import Any, Dict, List, Optional, Sequence
 
 from _veritas_lite_bridge import ensure_veritas_lite
 
@@ -159,8 +160,9 @@ def build_ai_bundle(
     extra: Optional[Dict[str, Any]] = None,
     sign_pqc_privkey: Optional[bytes] = None,
     pqc_pubkey: Optional[str] = None,
+    pqc_alg: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Build `veritas_ai_bundle_v1` via `veritas_lite`, supporting v2 hybrid PQC and desktop `dual_rail_final`."""
+    """Build `veritas_ai_bundle_v1` via `veritas_lite`, supporting v2 hybrid PQC (SLH-DSA / ML-DSA-87) and desktop `dual_rail_final`."""
     eff_confirmations_xbt = _resolve_xbt_alias(confirmations_xbt, confirmations_xtb, "confirmations")
 
     if l1 is None and dual_rail_final is not None:
@@ -169,28 +171,37 @@ def build_ai_bundle(
         else:
             l1 = build_dual_rail_final_l1(**dual_rail_final)
 
-    bundle = _lite_build_ai_bundle(
-        content_path=content_path,
-        content_bytes=content_bytes,
-        content_sha256=content_sha256,
-        content_blake2b=content_blake2b,
-        created_at=created_at,
-        identity=identity,
-        seal=seal,
-        l2=l2,
-        l1=l1,
-        signatures=signatures,
-        ai_claim=ai_claim,
-        epistemic_mass=epistemic_mass,
-        confirmations_btc=confirmations_btc,
-        fidelity_bond_sats=fidelity_bond_sats,
-        verifiability_state=verifiability_state,
-        verifiability_evidence=verifiability_evidence,
-        sign_privkey=sign_privkey,
-        extra=extra,
-        sign_pqc_privkey=sign_pqc_privkey,
-        pqc_pubkey=pqc_pubkey,
-    )
+    lite_kwargs: Dict[str, Any] = {
+        "content_path": content_path,
+        "content_bytes": content_bytes,
+        "content_sha256": content_sha256,
+        "content_blake2b": content_blake2b,
+        "created_at": created_at,
+        "identity": identity,
+        "seal": seal,
+        "l2": l2,
+        "l1": l1,
+        "signatures": signatures,
+        "ai_claim": ai_claim,
+        "epistemic_mass": epistemic_mass,
+        "confirmations_btc": confirmations_btc,
+        "fidelity_bond_sats": fidelity_bond_sats,
+        "verifiability_state": verifiability_state,
+        "verifiability_evidence": verifiability_evidence,
+        "sign_privkey": sign_privkey,
+        "extra": extra,
+        "sign_pqc_privkey": sign_pqc_privkey,
+        "pqc_pubkey": pqc_pubkey,
+    }
+    if pqc_alg is not None:
+        if "pqc_alg" in inspect.signature(_lite_build_ai_bundle).parameters:
+            lite_kwargs["pqc_alg"] = pqc_alg
+        elif pqc_alg != "SLH-DSA-SHA2-128s":
+            raise ValueError(
+                f"Unsupported pqc_alg={pqc_alg!r} on installed veritas-lite (requires veritas-lite>=1.3.0)"
+            )
+
+    bundle = _lite_build_ai_bundle(**lite_kwargs)
 
     eff_l1 = bundle.get("l1") if isinstance(bundle.get("l1"), dict) else {}
     is_dual = (

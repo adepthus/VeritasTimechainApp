@@ -13,6 +13,7 @@ Hard architectural guarantees:
 """
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import re
@@ -41,6 +42,14 @@ RFC3161_DISCLAIMER = (
 
 _HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 _HEX128_RE = re.compile(r"^[0-9a-fA-F]{128}$")
+_SHA256_PIN_CI_RE = re.compile(r"^sha256:[0-9a-fA-F]{64}$", re.IGNORECASE)
+_PQC_ALG_SLH_DSA = "SLH-DSA-SHA2-128s"
+_PQC_ALG_ML_DSA_87 = "ML-DSA-87"
+_PQC_SK_BYTES = {
+    _PQC_ALG_SLH_DSA: 64,
+    _PQC_ALG_ML_DSA_87: 4896,
+}
+_PQC_KEY_PAIR_PROBE = b"veritas-notary-desktop/pqc-keypair-consistency-probe/v1"
 
 
 class OperationCancelledError(RuntimeError):
@@ -104,6 +113,7 @@ from veritas_lite.veritas_ai_verify import (  # noqa: E402
     classify_epistemic_mass,
     resolve_identity_pubkey,
     verify_bundle_dict,
+    verify_bundle_key_pins,
 )
 from veritas_lite.veritas_check import check_file  # noqa: E402
 from veritas_lite.veritas_engine import (  # noqa: E402
@@ -201,15 +211,82 @@ def _parse_privkey_hex(privkey_hex: str) -> bytes:
     return bytes.fromhex(raw)
 
 
-def _parse_pqc_privkey_hex(pqc_privkey_hex: str) -> bytes:
+def _normalize_pqc_key_or_pin(value: Optional[str]) -> Optional[str]:
+    """Normalize a PQC pubkey or pin while preserving exact Base64 case for ML-DSA-87."""
+    if not isinstance(value, str):
+        return None
+    clean = value.strip()
+    if not clean:
+        return None
+    if _HEX64_RE.fullmatch(clean):
+        return clean.lower()
+    if _SHA256_PIN_CI_RE.fullmatch(clean):
+        return "sha256:" + clean.split(":", 1)[1].lower()
+    return clean
+
+
+def _parse_pqc_privkey_hex(pqc_privkey_hex: str, *, alg: Optional[str] = None) -> bytes:
     raw = str(pqc_privkey_hex or "").strip()
     if raw.startswith("0x") or raw.startswith("0X"):
         raw = raw[2:]
-    if not _HEX128_RE.match(raw):
-        raise ValueError(
-            "Klucz prywatny SLH-DSA-SHA2-128s musi mieć dokładnie 128 znaków szesnastkowych (64 bajty)."
-        )
-    return bytes.fromhex(raw)
+    if alg is not None:
+        if alg not in _PQC_SK_BYTES:
+            raise ValueError(f"Nieobsługiwany algorytm PQC={alg!r}.")
+        expected_bytes = _PQC_SK_BYTES[alg]
+        expected_hex = expected_bytes * 2
+        if len(raw) != expected_hex or not re.fullmatch(r"[0-9a-fA-F]+", raw):
+            raise ValueError(
+                f"Klucz prywatny {alg} musi mieć dokładnie {expected_hex} znaków szesnastkowych ({expected_bytes} bajtów)."
+            )
+        return bytes.fromhex(raw)
+
+    if _HEX128_RE.fullmatch(raw):
+        return bytes.fromhex(raw)
+    ml_hex_len = _PQC_SK_BYTES[_PQC_ALG_ML_DSA_87] * 2
+    if len(raw) == ml_hex_len and re.fullmatch(r"[0-9a-fA-F]+", raw):
+        return bytes.fromhex(raw)
+    raise ValueError(
+        "Klucz prywatny PQC musi mieć dokładnie 128 znaków hex (64 B SLH-DSA-SHA2-128s) "
+        f"lub {ml_hex_len} znaków hex ({_PQC_SK_BYTES[_PQC_ALG_ML_DSA_87]} B ML-DSA-87)."
+    )
+
+
+def _infer_pqc_alg_from_privkey(sk_bytes: bytes) -> str:
+    if len(sk_bytes) == _PQC_SK_BYTES[_PQC_ALG_SLH_DSA]:
+        return _PQC_ALG_SLH_DSA
+    if len(sk_bytes) == _PQC_SK_BYTES[_PQC_ALG_ML_DSA_87]:
+        return _PQC_ALG_ML_DSA_87
+    raise ValueError(f"Nieobsługiwany rozmiar klucza prywatnego PQC: {len(sk_bytes)} B.")
+
+
+def _symmetric_unpinned_verifier_errors(
+    bundle: Mapping[str, Any],
+    *,
+    eff_require_pqc: bool,
+    expected_verifier_pubkeys: Optional[Union[Sequence[str], str]],
+    expected_verifier_pqc_pubkeys: Optional[Union[Sequence[str], str]],
+) -> List[str]:
+    em = bundle.get("epistemic_mass") if isinstance(bundle, Mapping) else None
+    verif = em.get("m_verifiability") if isinstance(em, Mapping) else None
+    if not isinstance(verif, Mapping):
+        return []
+    v_state = str(verif.get("state") or "").strip().upper()
+    if v_state not in ("CHALLENGED", "SETTLED_BY_ORACLE", "SETTLED_BY_CONSENSUS"):
+        return []
+    if expected_verifier_pubkeys is None and expected_verifier_pqc_pubkeys is None:
+        return [
+            f"UNPINNED_VERIFIER: m_verifiability.state={v_state} wymaga podania listy zaufanych "
+            "kluczy weryfikatorów (expected_verifier_pubkeys / expected_verifier_pqc_pubkeys) "
+            "lub jawnego allow_unpinned_verifiers=True"
+        ]
+    if eff_require_pqc and (
+        expected_verifier_pubkeys is None or expected_verifier_pqc_pubkeys is None
+    ):
+        return [
+            f"UNPINNED_VERIFIER: weryfikacja hybrydowa PQC dla stanu {v_state} wymaga OBU "
+            "allowlist: expected_verifier_pubkeys oraz expected_verifier_pqc_pubkeys"
+        ]
+    return []
 
 
 def _extract_epistemic_mass_view(bundle: Mapping[str, Any]) -> Optional["EpistemicMassView"]:
@@ -315,10 +392,10 @@ class KeyInfo:
 
 @dataclass(frozen=True)
 class PqcKeyInfo:
-    """Public metadata for a FIPS 205 SLH-DSA-SHA2-128s signing key (never holds privkey)."""
+    """Public metadata for a FIPS 205 (SLH-DSA-SHA2-128s) or FIPS 204 (ML-DSA-87) signing key."""
 
     pqc_pubkey: str
-    algorithm: str = "SLH-DSA-SHA2-128s"
+    algorithm: str = _PQC_ALG_SLH_DSA
     backend_name: Optional[str] = None
     source_path: Optional[str] = None
 
@@ -343,6 +420,7 @@ class SealResult:
     receipt_markdown: Optional[str]
     epistemic_mass: EpistemicMassView
     pqc_pubkey: Optional[str] = None
+    pqc_alg: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -364,6 +442,7 @@ class VerifyResult:
     check_v1_ok: Optional[bool]
     check_v1_reason: Optional[str]
     pqc_pubkey: Optional[str] = None
+    pqc_alg: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -417,24 +496,47 @@ class NotaryController:
     def __init__(self) -> None:
         self.engine_version: str = require_veritas_lite_v122().__version__
 
-    def pqc_backend_name(self) -> Optional[str]:
-        """Return active NIST FIPS 205 SLH-DSA-SHA2-128s backend name, or None if unavailable."""
+    def supported_pqc_algorithms(self) -> Tuple[str, ...]:
+        """Return PQC signature algorithms supported by the active `veritas_lite` core."""
+        from veritas_lite import pqc_core
+
+        return tuple(getattr(pqc_core, "PQC_SUPPORTED_ALGS", (_PQC_ALG_SLH_DSA,)))
+
+    def pqc_backend_name(self, *, alg: str = _PQC_ALG_SLH_DSA) -> Optional[str]:
+        """Return active NIST FIPS 205 / FIPS 204 backend name for `alg`, or None if unavailable."""
         from veritas_lite.pqc_core import get_pqc_backend
 
-        backend = get_pqc_backend()
+        if "alg" in inspect.signature(get_pqc_backend).parameters:
+            backend = get_pqc_backend(alg=alg)
+        elif alg == _PQC_ALG_SLH_DSA:
+            backend = get_pqc_backend()
+        else:
+            return None
         return backend.name if backend is not None else None
 
-    def generate_pqc_keypair(self) -> Tuple[str, str]:
-        """Generate a FIPS 205 SLH-DSA-SHA2-128s keypair as `(pqc_pubkey_hex, pqc_privkey_hex)`."""
-        from veritas_lite.pqc_core import PQC_BACKEND_UNAVAILABLE, get_pqc_backend
+    def generate_pqc_keypair(self, *, alg: str = _PQC_ALG_SLH_DSA) -> Tuple[str, str]:
+        """Generate a PQC keypair (`SLH-DSA-SHA2-128s` or `ML-DSA-87`) as `(pqc_pubkey, pqc_privkey_hex)`."""
+        from veritas_lite import pqc_core
 
-        backend = get_pqc_backend()
+        if "alg" in inspect.signature(pqc_core.get_pqc_backend).parameters:
+            backend = pqc_core.get_pqc_backend(alg=alg)
+        elif alg == _PQC_ALG_SLH_DSA:
+            backend = pqc_core.get_pqc_backend()
+        else:
+            raise ValueError(
+                f"Algorytm {alg!r} wymaga veritas-lite>=1.3.0 (aktywna wersja: {self.engine_version})."
+            )
         if backend is None:
             raise RuntimeError(
-                f"{PQC_BACKEND_UNAVAILABLE}: zainstaluj opcjonalny pakiet veritas-lite[pqc] lub veritas-lite[pqc-pycryptodome]."
+                f"{pqc_core.PQC_BACKEND_UNAVAILABLE}: zainstaluj opcjonalny pakiet veritas-lite[pqc] lub veritas-lite[pqc-pycryptodome]."
             )
         pk_bytes, sk_bytes = backend.keygen()
-        return pk_bytes.hex(), sk_bytes.hex()
+        encode_fn = getattr(pqc_core, "encode_pqc_pubkey", None)
+        if callable(encode_fn):
+            pub_str = encode_fn(pk_bytes, alg=alg)
+        else:
+            pub_str = pk_bytes.hex()
+        return pub_str, sk_bytes.hex()
 
     # ── A. Seal / Notarize (File or Directory) ────────────────────────────────
     def seal_target(
@@ -445,6 +547,8 @@ class NotaryController:
         ai_claim: str = "",
         privkey_hex: Optional[str] = None,
         pqc_privkey_hex: Optional[str] = None,
+        pqc_pubkey: Optional[str] = None,
+        pqc_alg: Optional[str] = None,
         export_receipt: bool = False,
         overwrite: bool = False,
         cancel_event: Optional[threading.Event] = None,
@@ -463,8 +567,12 @@ class NotaryController:
             priv_bytes = _parse_privkey_hex(privkey_hex)
 
         pqc_priv_bytes: Optional[bytes] = None
+        eff_pqc_alg: Optional[str] = pqc_alg
         if pqc_privkey_hex is not None and pqc_privkey_hex.strip():
-            pqc_priv_bytes = _parse_pqc_privkey_hex(pqc_privkey_hex)
+            pqc_priv_bytes = _parse_pqc_privkey_hex(pqc_privkey_hex, alg=pqc_alg)
+            if eff_pqc_alg is None:
+                eff_pqc_alg = _infer_pqc_alg_from_privkey(pqc_priv_bytes)
+        norm_pqc_pub = _normalize_pqc_key_or_pin(pqc_pubkey)
 
         is_dir = target.is_dir()
         manifest_path: Optional[Path] = None
@@ -500,12 +608,21 @@ class NotaryController:
             content_for_bundle = target
 
         _check_cancel(cancel_event)
-        bundle = build_ai_bundle(
-            content_path=str(content_for_bundle),
-            ai_claim=ai_claim or "",
-            sign_privkey=priv_bytes,
-            sign_pqc_privkey=pqc_priv_bytes,
-        )
+        bundle_kwargs: Dict[str, Any] = {
+            "content_path": str(content_for_bundle),
+            "ai_claim": ai_claim or "",
+            "sign_privkey": priv_bytes,
+            "sign_pqc_privkey": pqc_priv_bytes,
+            "pqc_pubkey": norm_pqc_pub,
+        }
+        if eff_pqc_alg is not None:
+            if "pqc_alg" in inspect.signature(build_ai_bundle).parameters:
+                bundle_kwargs["pqc_alg"] = eff_pqc_alg
+            elif eff_pqc_alg != _PQC_ALG_SLH_DSA:
+                raise ValueError(
+                    f"Algorytm {eff_pqc_alg!r} wymaga veritas-lite>=1.3.0 (aktywna wersja: {self.engine_version})."
+                )
+        bundle = build_ai_bundle(**bundle_kwargs)
         _check_cancel(cancel_event)
         write_ai_bundle(bundle, str(bundle_path))
 
@@ -513,7 +630,8 @@ class NotaryController:
         sigs = bundle.get("signatures") if isinstance(bundle.get("signatures"), Mapping) else {}
         sig_scheme = str(sigs.get("scheme") or ("unsigned" if not sigs.get("schnorr_hex") else "legacy"))
         signer_pub = str(sigs.get("pubkey") or "").strip().lower() or None
-        pqc_pub = str(sigs.get("pqc_pubkey") or "").strip().lower() or None
+        pqc_pub = _normalize_pqc_key_or_pin(sigs.get("pqc_pubkey"))
+        res_pqc_alg = str(sigs.get("pqc_alg") or "").strip() or None
 
         receipt_md: Optional[str] = None
         receipt_out_str: Optional[str] = None
@@ -555,6 +673,7 @@ class NotaryController:
             receipt_markdown=receipt_md,
             epistemic_mass=em_view,
             pqc_pubkey=pqc_pub,
+            pqc_alg=res_pqc_alg,
         )
 
     # ── B. Verify / Audit (Fail-Closed Inspector) ─────────────────────────────
@@ -567,6 +686,11 @@ class NotaryController:
         require_envelope_signature: bool = True,
         require_canonical_mass: bool = True,
         require_pqc: bool = False,
+        expected_pubkey: Optional[str] = None,
+        expected_pqc_pubkey: Optional[str] = None,
+        expected_verifier_pubkeys: Optional[Union[Sequence[str], str]] = None,
+        expected_verifier_pqc_pubkeys: Optional[Union[Sequence[str], str]] = None,
+        allow_unpinned_verifiers: bool = True,
         run_check_v1: bool = False,
         cancel_event: Optional[threading.Event] = None,
     ) -> VerifyResult:
@@ -578,13 +702,41 @@ class NotaryController:
         if norm_content is not None:
             c_path_str = str(Path(norm_content).expanduser().resolve())
 
+        exp_pk = (
+            expected_pubkey.strip().lower()
+            if isinstance(expected_pubkey, str) and expected_pubkey.strip()
+            else None
+        )
+        exp_pqc_pk = _normalize_pqc_key_or_pin(expected_pqc_pubkey)
+        eff_require_pqc = bool(
+            require_pqc
+            or exp_pqc_pk is not None
+            or expected_verifier_pqc_pubkeys is not None
+        )
+        eff_require_sig = bool(require_signature or exp_pk is not None)
+
+        def _run_check_file() -> Tuple[bool, Optional[str]]:
+            cf_params = inspect.signature(check_file).parameters
+            cf_kwargs: Dict[str, Any] = {"require_pqc": eff_require_pqc}
+            if "expected_pubkey" in cf_params:
+                cf_kwargs["expected_pubkey"] = exp_pk
+            if "expected_pqc_pubkey" in cf_params:
+                cf_kwargs["expected_pqc_pubkey"] = exp_pqc_pk
+            if "expected_verifier_pubkeys" in cf_params:
+                cf_kwargs["expected_verifier_pubkeys"] = expected_verifier_pubkeys
+            if "expected_verifier_pqc_pubkeys" in cf_params:
+                cf_kwargs["expected_verifier_pqc_pubkeys"] = expected_verifier_pqc_pubkeys
+            if "allow_unpinned_verifiers" in cf_params:
+                cf_kwargs["allow_unpinned_verifiers"] = bool(allow_unpinned_verifiers)
+            return check_file(str(b_path), **cf_kwargs)
+
         try:
             bundle = strict_json_load_file(b_path)
         except (OSError, json.JSONDecodeError, ValueError) as exc:
             check_ok: Optional[bool] = False if run_check_v1 else None
             check_reason: Optional[str] = None
             if run_check_v1:
-                check_ok, check_reason = check_file(str(b_path), require_pqc=bool(require_pqc))
+                check_ok, check_reason = _run_check_file()
             return VerifyResult(
                 ok=False,
                 verdict="FAIL",
@@ -623,20 +775,58 @@ class NotaryController:
                 check_v1_reason=check_reason,
             )
 
-        errs, notes = verify_bundle_dict(
-            bundle,
-            content_path=c_path_str,
-            require_signature=bool(require_signature),
-            require_envelope_signature=bool(require_envelope_signature),
-            require_canonical_mass=bool(require_canonical_mass),
-            require_pqc=bool(require_pqc),
-        )
+        vb_params = inspect.signature(verify_bundle_dict).parameters
+        vb_kwargs: Dict[str, Any] = {
+            "content_path": c_path_str,
+            "require_signature": eff_require_sig,
+            "require_envelope_signature": bool(require_envelope_signature),
+            "require_canonical_mass": bool(require_canonical_mass),
+            "require_pqc": eff_require_pqc,
+        }
+        if "expected_verifier_pubkeys" in vb_params:
+            vb_kwargs["expected_verifier_pubkeys"] = expected_verifier_pubkeys
+        if "expected_verifier_pqc_pubkeys" in vb_params:
+            vb_kwargs["expected_verifier_pqc_pubkeys"] = expected_verifier_pqc_pubkeys
+        if "allow_unpinned_verifiers" in vb_params:
+            vb_kwargs["allow_unpinned_verifiers"] = bool(allow_unpinned_verifiers)
+
+        errs, notes = verify_bundle_dict(bundle, **vb_kwargs)
+
+        if any(
+            pin is not None
+            for pin in (
+                exp_pk,
+                exp_pqc_pk,
+                expected_verifier_pubkeys,
+                expected_verifier_pqc_pubkeys,
+            )
+        ):
+            for p_err in verify_bundle_key_pins(
+                bundle,
+                expected_pubkey=exp_pk,
+                expected_pqc_pubkey=exp_pqc_pk,
+                expected_verifier_pubkeys=expected_verifier_pubkeys,
+                expected_verifier_pqc_pubkeys=expected_verifier_pqc_pubkeys,
+            ):
+                if p_err not in errs:
+                    errs.append(p_err)
+
+        if not allow_unpinned_verifiers and not any("UNPINNED_VERIFIER" in e for e in errs):
+            errs.extend(
+                _symmetric_unpinned_verifier_errors(
+                    bundle,
+                    eff_require_pqc=eff_require_pqc,
+                    expected_verifier_pubkeys=expected_verifier_pubkeys,
+                    expected_verifier_pqc_pubkeys=expected_verifier_pqc_pubkeys,
+                )
+            )
 
         warnings: List[str] = []
         sigs = bundle.get("signatures") if isinstance(bundle.get("signatures"), Mapping) else {}
         sig_scheme: Optional[str] = None
         signer_pub: Optional[str] = None
         pqc_pub: Optional[str] = None
+        pqc_alg_val: Optional[str] = None
         if isinstance(sigs, Mapping):
             raw_scheme = str(sigs.get("scheme") or "").strip()
             has_sig_hex = bool(sigs.get("schnorr_hex"))
@@ -652,8 +842,8 @@ class NotaryController:
                 sig_scheme = "unsigned"
             pk_val = str(sigs.get("pubkey") or "").strip().lower()
             signer_pub = pk_val or None
-            pqc_val = str(sigs.get("pqc_pubkey") or "").strip().lower()
-            pqc_pub = pqc_val or None
+            pqc_pub = _normalize_pqc_key_or_pin(sigs.get("pqc_pubkey"))
+            pqc_alg_val = str(sigs.get("pqc_alg") or "").strip() or None
 
         for note in notes:
             if "legacy" in note.lower() and note not in warnings:
@@ -664,8 +854,9 @@ class NotaryController:
             if not ident_errs and ident_pk:
                 signer_pub = ident_pk
         if pqc_pub is None and isinstance(bundle.get("identity"), Mapping):
-            ident_pqc = str(bundle.get("identity", {}).get("pqc_pubkey") or "").strip().lower()
-            pqc_pub = ident_pqc or None
+            pqc_pub = _normalize_pqc_key_or_pin(bundle.get("identity", {}).get("pqc_pubkey"))
+        if pqc_alg_val is None and isinstance(bundle.get("identity"), Mapping):
+            pqc_alg_val = str(bundle.get("identity", {}).get("pqc_alg") or "").strip() or None
 
         try:
             b_digest: Optional[str] = compute_bundle_digest(bundle)
@@ -679,10 +870,21 @@ class NotaryController:
         check_reason_val: Optional[str] = None
         if run_check_v1:
             _check_cancel(cancel_event)
-            check_ok_val, check_reason_val = check_file(str(b_path), require_pqc=bool(require_pqc))
+            check_ok_val, check_reason_val = _run_check_file()
+            if check_ok_val and not allow_unpinned_verifiers:
+                unpin_errs = _symmetric_unpinned_verifier_errors(
+                    bundle,
+                    eff_require_pqc=eff_require_pqc,
+                    expected_verifier_pubkeys=expected_verifier_pubkeys,
+                    expected_verifier_pqc_pubkeys=expected_verifier_pqc_pubkeys,
+                )
+                if unpin_errs:
+                    check_ok_val = False
+                    check_reason_val = "UNPINNED_VERIFIER"
             if not check_ok_val:
                 errs = list(errs) + [f"CHECK-V1 FAIL: {check_reason_val or 'SCHEMA'}"]
 
+        errs = list(dict.fromkeys(errs))
         ok = len(errs) == 0
         return VerifyResult(
             ok=ok,
@@ -700,6 +902,7 @@ class NotaryController:
             check_v1_ok=check_ok_val,
             check_v1_reason=check_reason_val,
             pqc_pubkey=pqc_pub,
+            pqc_alg=pqc_alg_val,
         )
 
     # ── D. Key Manager (Hard Domain Separation m/8374' vs m/86') ──────────────
@@ -829,6 +1032,54 @@ class NotaryController:
         )
         return info, priv_bytes.hex()
 
+    def _verify_pqc_keypair_consistency(
+        self,
+        *,
+        alg: str,
+        pqc_pubkey: str,
+        sk_bytes: bytes,
+    ) -> str:
+        """Validate `pqc_pubkey` encoding and prove consistency with `sk_bytes` fail-closed."""
+        from veritas_lite import pqc_core
+
+        if alg == _PQC_ALG_SLH_DSA:
+            derived_pub = sk_bytes[32:].hex()
+            norm_pub = _normalize_pqc_key_or_pin(pqc_pubkey)
+            if norm_pub != derived_pub:
+                raise ValueError(
+                    "Niespójność klucza PQC: pqc_pubkey nie odpowiada pqc_privkey_hex."
+                )
+            return derived_pub
+
+        validate_pk = getattr(pqc_core, "validate_pqc_pubkey", None)
+        if not callable(validate_pk):
+            raise ValueError(
+                f"Algorytm {alg!r} wymaga veritas-lite>=1.3.0 (aktywna wersja: {self.engine_version})."
+            )
+        norm_pub = _normalize_pqc_key_or_pin(pqc_pubkey)
+        pk_bytes, pk_err = validate_pk(norm_pub, alg=alg)
+        if pk_err or pk_bytes is None or norm_pub is None:
+            raise ValueError(f"Nieprawidłowy pqc_pubkey dla {alg}: {pk_err}")
+
+        derive_fn = getattr(pqc_core, "derive_pqc_pubkey_from_privkey", None)
+        derived_raw = derive_fn(sk_bytes, alg=alg) if callable(derive_fn) else None
+        if derived_raw is not None:
+            derived_pub = pqc_core.encode_pqc_pubkey(derived_raw, alg=alg)
+            if derived_pub != norm_pub:
+                raise ValueError(
+                    f"Niespójność klucza PQC ({alg}): pqc_pubkey nie odpowiada pqc_privkey_hex."
+                )
+            return derived_pub
+
+        backend = pqc_core.get_pqc_backend(alg=alg)
+        if backend is not None:
+            probe_sig = backend.sign(sk_bytes, _PQC_KEY_PAIR_PROBE)
+            if not backend.verify(pk_bytes, _PQC_KEY_PAIR_PROBE, probe_sig):
+                raise ValueError(
+                    f"Niespójność klucza PQC ({alg}): pqc_pubkey nie weryfikuje podpisu z pqc_privkey_hex."
+                )
+        return norm_pub
+
     def save_pqc_key_file(
         self,
         pqc_key_info: PqcKeyInfo,
@@ -837,22 +1088,25 @@ class NotaryController:
         *,
         overwrite: bool = False,
     ) -> str:
-        """Atomically persist a FIPS 205 `slh-dsa-sha2-128s` key file with `0o600` on POSIX."""
-        from veritas_lite.pqc_core import PQC_ALG_SLH_DSA_SHA2_128S
+        """Atomically persist a FIPS 205 (`SLH-DSA-SHA2-128s`) or FIPS 204 (`ML-DSA-87`) key file (`0o600`)."""
+        from veritas_lite.pqc_core import validate_pqc_alg
 
-        if pqc_key_info.algorithm != PQC_ALG_SLH_DSA_SHA2_128S:
-            raise ValueError(
-                f"Nieobsługiwany algorytm PQC={pqc_key_info.algorithm!r}; dozwolony wyłącznie {PQC_ALG_SLH_DSA_SHA2_128S!r}."
-            )
-        sk_bytes = _parse_pqc_privkey_hex(pqc_privkey_hex)
-        derived_pub = sk_bytes[32:].hex()
-        if derived_pub != pqc_key_info.pqc_pubkey.strip().lower():
-            raise ValueError("Niespójność klucza PQC: pqc_pubkey nie odpowiada pqc_privkey_hex.")
+        alg = str(pqc_key_info.algorithm or "").strip()
+        alg_err = validate_pqc_alg(alg)
+        if alg_err:
+            raise ValueError(f"Nieobsługiwany algorytm PQC={alg!r}: {alg_err}")
+
+        sk_bytes = _parse_pqc_privkey_hex(pqc_privkey_hex, alg=alg)
+        canonical_pub = self._verify_pqc_keypair_consistency(
+            alg=alg,
+            pqc_pubkey=pqc_key_info.pqc_pubkey,
+            sk_bytes=sk_bytes,
+        )
 
         payload: Dict[str, Any] = {
-            "key_type": "slh-dsa-sha2-128s",
-            "pqc_alg": PQC_ALG_SLH_DSA_SHA2_128S,
-            "pqc_pubkey": derived_pub,
+            "key_type": alg.lower(),
+            "pqc_alg": alg,
+            "pqc_pubkey": canonical_pub,
             "pqc_privkey_hex": sk_bytes.hex(),
         }
         return _atomic_write_json(
@@ -863,8 +1117,8 @@ class NotaryController:
         )
 
     def load_pqc_key_file(self, path: str) -> Tuple[PqcKeyInfo, str]:
-        """Strictly load a FIPS 205 SLH-DSA-SHA2-128s key JSON, rejecting mismatches."""
-        from veritas_lite.pqc_core import PQC_ALG_SLH_DSA_SHA2_128S, validate_pqc_alg, validate_pqc_pubkey_hex
+        """Strictly load a FIPS 205 (`SLH-DSA-SHA2-128s`) or FIPS 204 (`ML-DSA-87`) key JSON, rejecting mismatches."""
+        from veritas_lite import pqc_core
 
         key_path = Path(path).expanduser().resolve()
         doc = strict_json_load_file(key_path)
@@ -872,36 +1126,55 @@ class NotaryController:
             raise ValueError("Plik klucza PQC musi być obiektem JSON.")
 
         raw_alg = doc.get("pqc_alg")
-        alg_err = validate_pqc_alg(raw_alg)
+        alg_err = pqc_core.validate_pqc_alg(raw_alg)
         if alg_err:
             raise ValueError(f"Odrzucono plik klucza PQC: {alg_err}")
+        alg = str(raw_alg)
+        expected_kt = alg.lower()
 
         raw_kt = doc.get("key_type")
-        if raw_kt is not None and str(raw_kt).strip().lower() != "slh-dsa-sha2-128s":
+        if raw_kt is not None and str(raw_kt).strip().lower() != expected_kt:
             raise ValueError(
-                f"Odrzucono klucz o key_type={raw_kt!r} (wymagany 'slh-dsa-sha2-128s')."
+                f"Odrzucono klucz o key_type={raw_kt!r} (wymagany {expected_kt!r})."
             )
 
         priv_hex = doc.get("pqc_privkey_hex")
         if not isinstance(priv_hex, str) or not priv_hex.strip():
             raise ValueError("Plik klucza PQC nie zawiera pola pqc_privkey_hex.")
-        sk_bytes = _parse_pqc_privkey_hex(priv_hex)
-        derived_pub = sk_bytes[32:].hex()
+        sk_bytes = _parse_pqc_privkey_hex(priv_hex, alg=alg)
 
         file_pub = doc.get("pqc_pubkey")
-        if file_pub is not None:
-            _, pk_err = validate_pqc_pubkey_hex(file_pub)
-            if pk_err:
-                raise ValueError(f"Nieprawidłowy pqc_pubkey w pliku: {pk_err}")
-            if str(file_pub) != derived_pub:
-                raise ValueError(
-                    f"Niespójność klucza PQC: pqc_pubkey ({str(file_pub)[:16]}...) != klucz wynikający z pqc_privkey_hex ({derived_pub[:16]}...)."
+        if alg == _PQC_ALG_SLH_DSA:
+            derived_pub = sk_bytes[32:].hex()
+            if file_pub is not None:
+                _, pk_err = pqc_core.validate_pqc_pubkey_hex(file_pub)
+                if pk_err:
+                    raise ValueError(f"Nieprawidłowy pqc_pubkey w pliku: {pk_err}")
+                if str(file_pub) != derived_pub:
+                    raise ValueError(
+                        f"Niespójność klucza PQC: pqc_pubkey ({str(file_pub)[:16]}...) != klucz wynikający z pqc_privkey_hex ({derived_pub[:16]}...)."
+                    )
+            canonical_pub = derived_pub
+        else:
+            if file_pub is None:
+                derive_fn = getattr(pqc_core, "derive_pqc_pubkey_from_privkey", None)
+                derived_raw = derive_fn(sk_bytes, alg=alg) if callable(derive_fn) else None
+                if derived_raw is None:
+                    raise ValueError(
+                        f"Plik klucza {alg} nie zawiera pola pqc_pubkey (wymagane do weryfikacji spójności)."
+                    )
+                canonical_pub = pqc_core.encode_pqc_pubkey(derived_raw, alg=alg)
+            else:
+                canonical_pub = self._verify_pqc_keypair_consistency(
+                    alg=alg,
+                    pqc_pubkey=str(file_pub),
+                    sk_bytes=sk_bytes,
                 )
 
         info = PqcKeyInfo(
-            pqc_pubkey=derived_pub,
-            algorithm=PQC_ALG_SLH_DSA_SHA2_128S,
-            backend_name=self.pqc_backend_name(),
+            pqc_pubkey=canonical_pub,
+            algorithm=alg,
+            backend_name=self.pqc_backend_name(alg=alg),
             source_path=str(key_path),
         )
         return info, sk_bytes.hex()
@@ -1220,11 +1493,7 @@ class NotaryController:
             if isinstance(expected_pubkey, str) and expected_pubkey.strip()
             else None
         )
-        exp_pqc_pk = (
-            expected_pqc_pubkey.strip().lower()
-            if isinstance(expected_pqc_pubkey, str) and expected_pqc_pubkey.strip()
-            else None
-        )
+        exp_pqc_pk = _normalize_pqc_key_or_pin(expected_pqc_pubkey)
         try:
             doc = strict_json_load_file(s_path)
         except (OSError, json.JSONDecodeError, ValueError) as exc:

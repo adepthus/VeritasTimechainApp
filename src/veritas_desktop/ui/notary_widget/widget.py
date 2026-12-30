@@ -982,6 +982,16 @@ class NotaryWidget(QWidget):
                 "ai_claim": self.edit_seal_claim.text().strip(),
                 "privkey_hex": self._active_privkey_hex,
                 "pqc_privkey_hex": self._active_pqc_privkey_hex if use_hybrid_pqc else None,
+                "pqc_pubkey": (
+                    self._active_pqc_key_info.pqc_pubkey
+                    if (use_hybrid_pqc and self._active_pqc_key_info is not None)
+                    else None
+                ),
+                "pqc_alg": (
+                    self._active_pqc_key_info.algorithm
+                    if (use_hybrid_pqc and self._active_pqc_key_info is not None)
+                    else None
+                ),
                 "export_receipt": self.chk_seal_receipt.isChecked(),
                 "overwrite": overwrite,
             },
@@ -1002,6 +1012,8 @@ class NotaryWidget(QWidget):
             f"signature_scheme: {res.signature_scheme}",
             f"signer_pubkey   : {res.signer_pubkey or 'unsigned'}",
         ]
+        if res.pqc_alg:
+            lines.append(f"pqc_alg         : {res.pqc_alg}")
         if res.pqc_pubkey:
             lines.append(f"pqc_pubkey      : {res.pqc_pubkey}")
         if res.is_directory:
@@ -1075,6 +1087,8 @@ class NotaryWidget(QWidget):
             f"sig_scheme={res.signature_scheme or 'brak'}",
             f"signer={(res.signer_pubkey[:16] + '...') if res.signer_pubkey else 'brak'}",
         ]
+        if res.pqc_alg:
+            meta.append(f"pqc_alg={res.pqc_alg}")
         if res.pqc_pubkey:
             meta.append(f"pqc={res.pqc_pubkey[:16]}...")
         if res.check_v1_ok is not None:
