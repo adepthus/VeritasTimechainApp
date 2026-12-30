@@ -1169,6 +1169,134 @@ class NotaryController:
             witness_adaptor_secret=secret_b,
         )
 
+    # ── Accountable Domain Model Packager & Fail-Closed Pre-Launch Gate ───────
+    def domain_model_templates(self) -> Dict[str, Dict[str, Any]]:
+        """Return built-in domain accountability templates (`local_gguf_lora`, `finance_treasury`, etc.)."""
+        from veritas_desktop.ai.domain_model_pack import DOMAIN_TEMPLATES
+
+        return {k: dict(v) for k, v in DOMAIN_TEMPLATES.items()}
+
+    def package_domain_model(
+        self,
+        model_dir: str,
+        output_dir: str,
+        *,
+        domain: str = "local_gguf_lora",
+        model_name: str,
+        model_version: str = "1.0.0",
+        accountable_party: str,
+        privkey_hex: str,
+        action: Optional[str] = None,
+        intent: Optional[str] = None,
+        expires_at_height: Optional[int] = None,
+        min_height: Optional[int] = None,
+        max_uses: Optional[int] = None,
+        max_amount_sats: Optional[int] = None,
+        reviewer_pubkeys: Optional[Sequence[str]] = None,
+        min_reviewers: Optional[int] = None,
+        peer_id: Optional[str] = None,
+        pqc_privkey_hex: Optional[str] = None,
+        pqc_pubkey: Optional[str] = None,
+        pqc_alg: Optional[str] = None,
+        adaptor_presig_dict: Optional[Mapping[str, Any]] = None,
+        adaptor_required: bool = True,
+        attach_taproot_mast: bool = False,
+        export_receipt: bool = True,
+        overwrite: bool = False,
+        cancel_event: Optional[threading.Event] = None,
+    ):
+        """Freeze a domain AI model directory (GGUF/LoRA/prompt) into a signed Accountability Pack."""
+        from veritas_desktop.ai.domain_model_pack import package_domain_model
+        from veritas_desktop.signing.adaptor_schnorr import AdaptorPreSignature
+
+        _check_cancel(cancel_event)
+        priv = _parse_privkey_hex(privkey_hex)
+        pqc_priv: Optional[bytes] = None
+        eff_alg = pqc_alg
+        if pqc_privkey_hex is not None and pqc_privkey_hex.strip():
+            pqc_priv = _parse_pqc_privkey_hex(pqc_privkey_hex, alg=pqc_alg)
+            if eff_alg is None:
+                eff_alg = _infer_pqc_alg_from_privkey(pqc_priv)
+        ps = AdaptorPreSignature.from_dict(adaptor_presig_dict) if adaptor_presig_dict else None
+        res = package_domain_model(
+            model_dir,
+            output_dir,
+            domain=domain,
+            model_name=model_name,
+            model_version=model_version,
+            accountable_party=accountable_party,
+            issuer_privkey=priv,
+            action=action,
+            intent=intent,
+            expires_at_height=expires_at_height,
+            min_height=min_height,
+            max_uses=max_uses,
+            max_amount_sats=max_amount_sats,
+            reviewer_pubkeys=reviewer_pubkeys,
+            min_reviewers=min_reviewers,
+            peer_id=peer_id,
+            issuer_pqc_privkey=pqc_priv,
+            issuer_pqc_pubkey=_normalize_pqc_key_or_pin(pqc_pubkey),
+            issuer_pqc_alg=eff_alg,
+            adaptor_presig=ps,
+            adaptor_required=adaptor_required,
+            attach_taproot_mast=attach_taproot_mast,
+            export_receipt=export_receipt,
+            overwrite=overwrite,
+        )
+        _check_cancel(cancel_event)
+        return res
+
+    def verify_and_arm_domain_model(
+        self,
+        pack_path: str,
+        model_dir: str,
+        *,
+        expected_action: Optional[str] = None,
+        context: Optional[Mapping[str, Any]] = None,
+        current_height: Optional[int] = None,
+        witness_adaptor_secret_hex: Optional[str] = None,
+        require_pqc: bool = False,
+        trusted_publisher_pubkeys: Optional[Sequence[str]] = None,
+        trusted_publisher_pqc_pubkeys: Optional[Sequence[str]] = None,
+        flight_recorder_path: Optional[str] = None,
+        launcher_privkey_hex: Optional[str] = None,
+        launch_handler=None,
+        cancel_event: Optional[threading.Event] = None,
+    ):
+        """Run the fail-closed Pre-Launch Gate verifying live model weights, signatures, and capability AST."""
+        from veritas_desktop.ai.domain_model_pack import DomainModelGate
+
+        _check_cancel(cancel_event)
+        gate = DomainModelGate(
+            require_pqc=require_pqc,
+            trusted_publisher_pubkeys=trusted_publisher_pubkeys,
+            trusted_publisher_pqc_pubkeys=trusted_publisher_pqc_pubkeys,
+        )
+        secret_b = (
+            _parse_privkey_hex(witness_adaptor_secret_hex)
+            if isinstance(witness_adaptor_secret_hex, str) and witness_adaptor_secret_hex.strip()
+            else None
+        )
+        launcher_sk = (
+            _parse_privkey_hex(launcher_privkey_hex)
+            if isinstance(launcher_privkey_hex, str) and launcher_privkey_hex.strip()
+            else None
+        )
+        res = gate.verify_and_arm(
+            pack_path,
+            model_dir,
+            expected_action=expected_action,
+            context=context,
+            current_height=current_height,
+            witness_adaptor_secret=secret_b,
+            flight_recorder_path=flight_recorder_path,
+            launcher_privkey=launcher_sk,
+            launch_handler=launch_handler,
+        )
+        _check_cancel(cancel_event)
+        return res
+
     def pqc_backend_name(self, *, alg: str = _PQC_ALG_SLH_DSA) -> Optional[str]:
         """Return active NIST FIPS 205 / FIPS 204 backend name for `alg`, or None if unavailable."""
         from veritas_lite.pqc_core import get_pqc_backend
