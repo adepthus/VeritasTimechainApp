@@ -130,14 +130,14 @@ Pakiet konsoliduje **3 warstwy zakotwiczania kryptograficznego (L1 Taproot, L2 O
  │ • Multisig 2-z-3        │ • 3D Glass Plate HUD    │ • P2P Noise NK Mesh     │ • Duress Panic PIN│
  │ • BIP-340 Schnorr 64B   │ • Auto-Degradacja GPU   │ • Fallback Electrum     │ • Log Audytowy TX │
  ├─────────────────────────┼─────────────────────────┼─────────────────────────┼───────────────────┤
- │    VSAF Stream Engine   │    Horyzont, nie sterownik│     System Pluginów     │  Ochrona zapisu │
- │ • Szyfrowanie AES-GCM   │ • Nie czyta fal EEG     │ • VST3 Audio Bridge     │ • Świadek procesu │
- │ • Rolling Hash Chain    │ • Nie dowód świadomości │ • OBS/Blender Capture   │ • Nie sąd autorstwa│
- │ • Dual-Chain Block Sync │ • BCI nie jest w kodzie │ • Bez drivera BCI       │ • Odcisk, nie prawo│
+ │    VSAF Stream Engine   │  BCI / AVS & Sensor QR  │  Podpisy Wykonalne & AI │  Ochrona zapisu   │
+ │ • Szyfrowanie AES-GCM   │ • BrainFlow + syntetyk  │ • Capability AST + MAST │ • Świadek procesu │
+ │ • Rolling Hash Chain    │ • Pasma + raw_eeg_sha   │ • BIP-340 Adaptor Sig   │ • Nie sąd prawdy  │
+ │ • Live VERITAS-STREAM   │ • Nie dowód świadomości │ • Domain Model Gate     │ • Odcisk, nie sąd │
  └─────────────────────────┴─────────────────────────┴─────────────────────────┴───────────────────┘
 ```
 
-> Granica VSAF jest w tabeli powyżej: strumień skrótów i świadek procesu. Kod nie czyta fal EEG i nie zawiera sterownika BCI.
+> **Granica epistemiczna i prywatności:** opcjonalny adapter BCI (`bci_adapter.py`, BrainFlow + tryb syntetyczny bez sprzętu) zapisuje domyślnie wyłącznie podsumowania pasm widmowych oraz `raw_eeg_sha256` (bez surowych przebiegów biometrycznych) do strumienia `VERITAS-STREAM-V1` i zawsze pozostaje w stanie `UNVERIFIED` — **nie jest** dowodem świadomości, intencji ani prawdy semantycznej. Kamera i sensory podlegają fizycznemu *Analog Hole*, a `veritas_domain_model_pack_v1` / `DomainModelGate` daje rozliczalność wydawcy, nie nieomylność modelu.
 
 ---
 
@@ -298,8 +298,16 @@ Wizualizator GPU w `shader_visualizer.py` i `shader_presets.py` zawiera **256 pr
 ### 6. Bezpieczeństwo Sprzętowe & Air-Gap QR
 * **Matryca HWI 5 Urządzeń (`hwi_engine.py`):** Bezpośrednia integracja z Coldcard, Trezor One/T/Safe, BitBox02, Ledger Nano S/X oraz Blockstream Jade.
 * **Podgląd Pre-Flight Transakcji:** Wymuszone okno inspekcji kwoty prowizji (mining fee) i adresu reszty przed wysłaniem pakietu do portfela sprzętowego.
-* **Animowany Kod QR Air-Gap (`airgap_qr.py`):** Multipart BC-UR (Fountain Codes / Kody Luby'ego) umożliwiający podpisywanie transakcji w środowisku w 100% odizolowanym od sieci (Air-Gapped).
+* **Sekwencyjny Kod QR Air-Gap & Skaner Kamery/Obrazu (`airgap_qr.py`):** Wieloramkowy sekwencyjny koder/dekoder base64 PSBT (`p{i}of{N}`), fail-closed `AirGapQRFrameCollector`, klasyfikator payloadów (PSBT / kwity Veritas / piny `sha256:`) oraz opcjonalny skaner kamery/plików OpenCV (`CameraQRScanner`, `decode_qr_from_image_file`) do pracy bez sieci. *(Pełne BC-UR CBOR + kody fontannowe Luby'ego pozostają na roadmapie.)*
 * **Nienaruszalny Dziennik Audytowy (`audit_trail.py`):** Podpisany kryptograficznie, dołączalny (append-only) rejestr wszystkich wyemitowanych transakcji on-chain.
+
+---
+
+### 7. Podpisy Wykonalne, Kamera / Sensory / BCI & Accountable Domain Model Packs
+* **Live Capture & CMOS Auxiliary Entropy (`live_capture.py`, `entropy_engine.py`):** Opcjonalna sesja `LiveSealedCaptureSession` pieczętuje klatki kamery lub telemetrię Serial/JSONL w strumieniu `VERITAS-STREAM-V1` (z opcjonalnym buforem 0-disk RAM, Time-Sandwich `anchor_after_block_hash` i jawną klauzulą `ANALOG_HOLE_NOTICE`). Szum różnicowy matrycy CMOS (`harvest_camera_entropy_seed`) jest wyłącznie entropią pomocniczą mieszaną przez HKDF-SHA512 z 64 B OS CSPRNG, zerowaną w RAM i nigdy niezapisywaną na dysku.
+* **Opcjonalny Adapter BCI/EEG & Mind Machine AVS (`bci_adapter.py`, `avs_mind_machine.py`):** Obsługa BrainFlow (Muse / OpenBCI) oraz wbudowanego trybu syntetycznego pure-NumPy; domyślnie pieczętuje wyłącznie statystyki pasm widmowych + `raw_eeg_sha256` (bez surowych fal biometrycznych) w stanie `UNVERIFIED`. Syntezator AVS (binaural / isochronic / hybrid + eksport WAV) domyślnie utrzymuje nośną świetlną AudioStrobe 19,2 kHz wyłączoną i blokuje ją fail-closed (`PhotosensitiveSafetyError`) bez jawnego potwierdzenia bezpieczeństwa fotouczuleniowego.
+* **Podpisy Wykonalne (`adaptor_schnorr.py`, `taproot_mast.py`, `executable_capability.py`):** Natywne BIP-340 Schnorr Adaptor Signatures (`libsecp256k1`), zobowiązania BIP-341 Taproot MAST (`0 B` śladu on-chain przy key-path) oraz polityki `veritas_capability_v1` z ograniczonym drzewem predykatów AST (zero `eval`, maks. głębokość 16, maks. 128 węzłów, egzekutor fail-closed `CapabilityEnforcer`).
+* **Accountable Domain Model Packs & Pre-Launch Gate (`domain_model_pack.py`):** Pakowanie lokalnych katalogów modeli (GGUF / safetensors / LoRA / prompty) w zamrożony manifest, podpisany bundle `veritas_ai_bundle_v1`, mandat uruchomieniowy `veritas_capability_v1` i opcjonalny klucz Taproot MAST. Bramka `DomainModelGate.verify_and_arm()` fail-closed przelicza skróty wag i dopisuje podpisany krok `FlightRecorder` przed uzbrojeniem (rozliczalność wydawcy — nie nieomylność modelu ani odporność na modyfikację RAM/GPU po załadowaniu).
 
 ---
 
@@ -320,7 +328,13 @@ VeritasTimechainApp/
 ├── sound_engine.py           # Rezonator dźwięku proceduralnego i streaming do potoków stdin
 ├── identity_engine.py        # Silnik tożsamości BIP-47 / Nostr / Taproot oraz szyfrowanie AES-GCM
 ├── multisig_engine.py        # Suwerenny silnik wielopodpisowy 2-z-3 dla tożsamości i PSBT
-├── airgap_qr.py              # Wieloramkowy animowany kod QR BC-UR dla urządzeń Air-Gap
+├── airgap_qr.py              # Sekwencyjny wieloramkowy QR Air-Gap (p{i}of{N}) + skaner kamery/obrazu
+├── src/veritas_desktop/      # Rdzeń pakietowy (notary/, signing/, ai/, network/, ui/, workbench/)
+│   ├── notary/{live_capture,bci_adapter}.py            # Live VERITAS-STREAM-V1 & opcjonalny BrainFlow/syntetyk BCI
+│   ├── signing/{adaptor_schnorr,taproot_mast,executable_capability}.py # Adaptor BIP-340, MAST BIP-341, Capability AST
+│   ├── ai/domain_model_pack.py                         # Pakowanie modeli domenowych + fail-closed DomainModelGate
+│   ├── workbench/avs_mind_machine.py                   # Syntezator AVS (binaural/isochronic + bezpieczna bramka AudioStrobe)
+│   └── ui/notary_widget/                               # 5-zakładkowy Notary Widget + dialogi QR/Live/BCI/Capability/Domain Pack
 ├── audit_trail.py            # Podpisany kryptograficznie, nienaruszalny rejestr audytowy emisji
 ├── tor_engine.py             # Routing SOCKS5 przez sieć Tor dla zapytań RPC i relayów Nostr
 ├── node_engine.py            # Bezpośredni klient JSON-RPC dla węzła Bitcoin Core

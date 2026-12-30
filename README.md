@@ -108,9 +108,9 @@ python src/veritas_desktop/ai/veritas_check.py demo_agent/check.json
 The application strictly separates its **fail-closed cryptographic core** from its **optional desktop visual layer**.
 
 ### 1. Fail-Closed Sovereign Notary (Core Layer 3 — Default)
-All cryptographic sealing, canonical bundle verification (`veritas_ai_bundle_v1`, `veritas/bundle-sig/v1` and optional FIPS 205 hybrid `veritas/bundle-sig/v2` via `veritas-lite[pqc]`), RFC 6962 Merkle batching, and epistemic mass recomputation delegate directly to **`veritas-lite >= 1.2.2`** — zero GPU or visual dependencies required:
+All cryptographic sealing, canonical bundle verification (`veritas_ai_bundle_v1`, `veritas/bundle-sig/v1`, and optional hybrid `veritas/bundle-sig/v2` with FIPS 205 `SLH-DSA-SHA2-128s` or FIPS 204 `ML-DSA-87` on `veritas-lite >= 1.3.0`), RFC 6962 Merkle batching, and epistemic mass recomputation delegate directly to **`veritas-lite >= 1.2.2`** — zero GPU or visual dependencies required:
 
-- **Notary Widget (`notary_widget/`)** — 5-tab fail-closed GUI (*Seal*, *Verify*, *Batch & Anchor*, *Chains*, *Keys*) executing hashing, signing, and verification off the UI thread.
+- **Notary Widget (`notary_widget/`)** — 5-tab fail-closed GUI (*Seal*, *Verify*, *Batch & Anchor*, *Chains*, *Keys*) executing hashing, signing, and verification off the UI thread, with optional local dialogs for Air-Gap QR camera/image scanning, Live `VERITAS-STREAM-V1` camera/sensor/BCI capture, AVS Mind Machine synthesis, Executable Capability / Adaptor / Taproot MAST signing, and Accountable Domain Model Packs & pre-launch Gates.
 - **Orthogonal Epistemic Mass** — strictly separates $\mathcal{M}_E = (M_{\text{irreversibility}}, M_{\text{verifiability}})$; any scalar presented as a "truth score" is rejected fail-closed (`SCALAR_TRUTH`).
 - **Hardware Wallet & Air-Gap PSBT Default** — `notary_first_mode=True`, `hot_wallet_opt_in=False`, `dual_wallet_allow_soft_sign=False`. Software hot-key signing requires explicit user opt-in.
 - **Key Domain Separation (`m/8374'` vs. `m/86'`)** — off-chain data, manifest, and step attestations use raw untweaked BIP-340 Schnorr keys $P$ (`m/8374'/0'/0'/0/0` in `derivation_paths.py`), isolated from BIP-86 `m/86'` Taproot tweaked keys $Q = P + \text{TapTweak}(P)\cdot G$ reserved for on-chain UTXO custody.
@@ -153,12 +153,12 @@ Veritas mitigates these threats by pinning commitments to deterministic hashes, 
 |---|---|
 | Desktop application entrypoint & `--selftest` | `run.py` |
 | Trust-bounded desktop package root | `src/veritas_desktop/` |
-| Seal identifier, epistemic mass, OTS & PSBT core | `src/veritas_desktop/notary/` (`veritas_engine.py`, `timestamp_engine.py`, `audit_trail.py`) |
-| High-trust key, HWI, Air-Gap QR & Taproot signing zone | `src/veritas_desktop/signing/` (`hwi_engine.py`, `sign_and_broadcast.py`, `dual_chain_wallet.py`) |
-| AI bundle, receipt, causal loop & `CHECK-V1` adapters | `src/veritas_desktop/ai/` (`veritas_ai_bundle.py`, `veritas_ai_verify.py`, `veritas_check.py`) |
+| Seal identifier, epistemic mass, OTS, live capture & BCI adapters | `src/veritas_desktop/notary/` (`veritas_engine.py`, `timestamp_engine.py`, `audit_trail.py`, `live_capture.py`, `bci_adapter.py`) |
+| High-trust key, HWI, Air-Gap QR, Taproot MAST & executable signing zone | `src/veritas_desktop/signing/` (`hwi_engine.py`, `sign_and_broadcast.py`, `dual_chain_wallet.py`, `airgap_qr.py`, `adaptor_schnorr.py`, `taproot_mast.py`, `executable_capability.py`) |
+| AI bundle, receipt, causal loop, `CHECK-V1` & accountable domain model packs | `src/veritas_desktop/ai/` (`veritas_ai_bundle.py`, `veritas_ai_verify.py`, `veritas_check.py`, `domain_model_pack.py`) |
 | Electrum, Tor, Bitcoin RPC, Nostr & Mesh network zone | `src/veritas_desktop/network/` (`node_engine.py`, `electrum_client.py`, `tor_engine.py`) |
-| Qt desktop UI, Notary Desk widget & configuration | `src/veritas_desktop/ui/` (`timechain_app_qt.py`, `qt_dialogs.py`, `notary_widget/`) |
-| Optional OpenGL shader workbench & screensaver | `src/veritas_desktop/workbench/` (`shader_presets.py`, `shader_visualizer.py`, `screensaver.py`) |
+| Qt desktop UI, Notary Desk widget & local tool dialogs | `src/veritas_desktop/ui/` (`timechain_app_qt.py`, `qt_dialogs.py`, `notary_widget/` incl. `camera_dialogs.py`, `bci_avs_dialog.py`, `capability_dialog.py`, `domain_pack_dialog.py`) |
+| Optional OpenGL shader workbench, screensaver & AVS Mind Machine | `src/veritas_desktop/workbench/` (`shader_presets.py`, `shader_visualizer.py`, `screensaver.py`, `avs_mind_machine.py`) |
 | Native Rust OpenTimestamps & crypto core | `crates/veritas_core` |
 | Test suite (`pytest`, auto-discovered via `pyproject.toml`) | [`tests/`](tests/) |
 | Canonical Windows build & packaging scripts (incl. `install_screensaver_win11.cmd`; root keeps `run.py`, `timechain.spec`, `celtic_knot.*`, and shim launchers required by PyInstaller/Inno Setup) | [`scripts/`](scripts/README.md) |
