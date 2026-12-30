@@ -996,6 +996,179 @@ class NotaryController:
             "seal": seal_res,
         }
 
+    # ── Executable Signatures: veritas_capability_v1 + BIP-340 Adaptor + Taproot MAST ──
+    def generate_adaptor_witness(self) -> Tuple[str, str]:
+        """Generate a fresh CSPRNG BIP-340 adaptor witness `(secret_t_hex, point_T_hex)`."""
+        from veritas_desktop.signing.adaptor_schnorr import generate_adaptor_secret
+
+        t_bytes, pt_bytes = generate_adaptor_secret()
+        return t_bytes.hex(), pt_bytes.hex()
+
+    def create_adaptor_presignature(
+        self,
+        privkey_hex: str,
+        message_utf8: str,
+        adaptor_point_hex: str,
+    ) -> Dict[str, Any]:
+        """Create a verifiable BIP-340 adaptor pre-signature over SHA-256(message_utf8)."""
+        from veritas_desktop.signing.adaptor_schnorr import adaptor_presign_message
+
+        priv = _parse_privkey_hex(privkey_hex)
+        pt = bytes.fromhex(str(adaptor_point_hex or "").strip())
+        ps = adaptor_presign_message(priv, str(message_utf8).encode("utf-8"), pt)
+        return ps.to_dict()
+
+    def adapt_and_extract_presignature(
+        self,
+        presig_dict: Mapping[str, Any],
+        adaptor_secret_hex: str,
+        *,
+        message_utf8: str,
+    ) -> Dict[str, str]:
+        """Adapt pre-signature with secret `t` into a valid BIP-340 sig and prove extraction of `t`."""
+        from veritas_desktop.signing.adaptor_schnorr import (
+            AdaptorPreSignature,
+            adaptor_adapt,
+            adaptor_extract_message,
+        )
+
+        ps = AdaptorPreSignature.from_dict(presig_dict)
+        secret_b = _parse_privkey_hex(adaptor_secret_hex)
+        sig64 = adaptor_adapt(ps, secret_b)
+        extracted = adaptor_extract_message(
+            ps,
+            sig64,
+            pubkey_xonly=bytes.fromhex(ps.pubkey_xonly_hex),
+            message=str(message_utf8).encode("utf-8"),
+        )
+        return {
+            "completed_bip340_sig_hex": sig64.hex(),
+            "extracted_secret_hex": extracted.hex(),
+        }
+
+    def build_taproot_policy_mast(
+        self,
+        internal_pubkey_hex: str,
+        clauses: Sequence[Mapping[str, Any]],
+    ) -> Dict[str, Any]:
+        """Compile named Tapscript policy clauses into a verified BIP-341 Taproot MAST commitment."""
+        from veritas_desktop.signing.taproot_mast import (
+            build_taproot_mast,
+            compile_policy_tapleaf,
+            verify_taproot_mast_commitment,
+        )
+
+        leaves: List[Tuple[str, bytes]] = []
+        for idx, clause in enumerate(clauses):
+            name = str(clause.get("name") or f"clause_{idx}")
+            pk = str(clause.get("pubkey_xonly") or internal_pubkey_hex).strip()
+            csv_d = clause.get("csv_delay_blocks")
+            hl = clause.get("hashlock_sha256")
+            script = compile_policy_tapleaf(
+                pk,
+                csv_delay_blocks=int(csv_d) if csv_d is not None else None,
+                hashlock_sha256_hex=str(hl).strip() if hl else None,
+            )
+            leaves.append((name, script))
+
+        mast = build_taproot_mast(internal_pubkey_hex, leaves)
+        ok, errs = verify_taproot_mast_commitment(mast)
+        if not ok:
+            raise RuntimeError("Błąd wewnętrznej weryfikacji BIP-341 MAST: " + "; ".join(errs))
+        return mast.to_dict()
+
+    def issue_executable_capability(
+        self,
+        *,
+        action: str,
+        intent: str,
+        predicate: Mapping[str, Any],
+        privkey_hex: str,
+        hypothesis: str = "Execution preconditions satisfied deterministically",
+        falsifier: str = "Any predicate, signature, expiry, replay, or L1 witness mismatch fails closed",
+        expires_at_height: Optional[int] = None,
+        max_uses: int = 1,
+        pqc_privkey_hex: Optional[str] = None,
+        pqc_pubkey: Optional[str] = None,
+        pqc_alg: Optional[str] = None,
+        adaptor_presig_dict: Optional[Mapping[str, Any]] = None,
+        adaptor_required: bool = True,
+        taproot_mast_dict: Optional[Mapping[str, Any]] = None,
+        out_path: Optional[str] = None,
+        overwrite: bool = False,
+    ) -> Dict[str, Any]:
+        """Issue and sign a `veritas_capability_v1` executable mandate (optionally persisted atomically)."""
+        from veritas_desktop.signing.adaptor_schnorr import AdaptorPreSignature
+        from veritas_desktop.signing.executable_capability import build_executable_capability
+        from veritas_desktop.signing.taproot_mast import TaprootMastCommitment
+
+        priv = _parse_privkey_hex(privkey_hex)
+        pqc_priv: Optional[bytes] = None
+        eff_alg = pqc_alg
+        if pqc_privkey_hex is not None and pqc_privkey_hex.strip():
+            pqc_priv = _parse_pqc_privkey_hex(pqc_privkey_hex, alg=pqc_alg)
+            if eff_alg is None:
+                eff_alg = _infer_pqc_alg_from_privkey(pqc_priv)
+
+        ps = AdaptorPreSignature.from_dict(adaptor_presig_dict) if adaptor_presig_dict else None
+        mast = TaprootMastCommitment.from_dict(taproot_mast_dict) if taproot_mast_dict else None
+
+        doc = build_executable_capability(
+            action=action,
+            intent=intent,
+            predicate=predicate,
+            issuer_privkey=priv,
+            hypothesis=hypothesis,
+            falsifier=falsifier,
+            expires_at_height=expires_at_height,
+            max_uses=max_uses,
+            issuer_pqc_privkey=pqc_priv,
+            issuer_pqc_pubkey=_normalize_pqc_key_or_pin(pqc_pubkey),
+            issuer_pqc_alg=eff_alg,
+            adaptor_presig=ps,
+            adaptor_required=adaptor_required,
+            taproot_mast=mast,
+        )
+        if out_path:
+            _atomic_write_json(Path(out_path).expanduser(), doc, mode=0o644, overwrite=overwrite)
+        return doc
+
+    def verify_and_execute_capability(
+        self,
+        capability: Mapping[str, Any],
+        *,
+        expected_action: str,
+        context: Mapping[str, Any],
+        handler=None,
+        current_height: Optional[int] = None,
+        witness_adaptor_secret_hex: Optional[str] = None,
+        require_pqc: bool = False,
+        trusted_issuer_pubkeys: Optional[Sequence[str]] = None,
+        trusted_issuer_pqc_pubkeys: Optional[Sequence[str]] = None,
+    ):
+        """Verify and fail-closed execute a `veritas_capability_v1` mandate with audit trace."""
+        from veritas_desktop.signing.executable_capability import CapabilityEnforcer
+
+        enforcer = CapabilityEnforcer(
+            require_pqc=require_pqc,
+            trusted_issuer_pubkeys=trusted_issuer_pubkeys,
+            trusted_issuer_pqc_pubkeys=trusted_issuer_pqc_pubkeys,
+        )
+        secret_b = (
+            _parse_privkey_hex(witness_adaptor_secret_hex)
+            if isinstance(witness_adaptor_secret_hex, str) and witness_adaptor_secret_hex.strip()
+            else None
+        )
+        eff_handler = handler or (lambda ctx: {"authorized_action": expected_action, "context_keys": sorted(ctx.keys())})
+        return enforcer.execute(
+            capability,
+            expected_action=expected_action,
+            context=context,
+            handler=eff_handler,
+            current_height=current_height,
+            witness_adaptor_secret=secret_b,
+        )
+
     def pqc_backend_name(self, *, alg: str = _PQC_ALG_SLH_DSA) -> Optional[str]:
         """Return active NIST FIPS 205 / FIPS 204 backend name for `alg`, or None if unavailable."""
         from veritas_lite.pqc_core import get_pqc_backend

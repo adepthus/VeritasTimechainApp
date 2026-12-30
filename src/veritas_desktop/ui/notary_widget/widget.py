@@ -348,6 +348,8 @@ class NotaryWidget(QWidget):
         self.btn_seal_live_capture.clicked.connect(self._open_live_capture_dialog)
         self.btn_seal_bci_avs = QPushButton("BCI / Mind Machine...", page)
         self.btn_seal_bci_avs.clicked.connect(self._open_bci_avs_dialog)
+        self.btn_seal_capability = QPushButton("Podpis Wykonalny...", page)
+        self.btn_seal_capability.clicked.connect(self._open_capability_dialog)
         self.btn_run_seal = QPushButton("Zapieczętuj (Seal)", page)
         self.btn_run_seal.setObjectName("PrimaryBtn")
         self.btn_run_seal.clicked.connect(lambda: self._start_seal(overwrite=False))
@@ -356,6 +358,7 @@ class NotaryWidget(QWidget):
         opts_row.addStretch(1)
         opts_row.addWidget(self.btn_seal_live_capture)
         opts_row.addWidget(self.btn_seal_bci_avs)
+        opts_row.addWidget(self.btn_seal_capability)
         opts_row.addWidget(self.btn_run_seal)
         layout.addLayout(opts_row)
 
@@ -1194,6 +1197,19 @@ class NotaryWidget(QWidget):
                 f"Bundle      : {seal.bundle_path if seal else 'nie wybrano'}"
             )
             self.lbl_status.setText(f"Wygenerowano sesję AVS WAV ({rnd.mode}).")
+
+    def _open_capability_dialog(self) -> None:
+        from .capability_dialog import ExecutableSignatureDialog
+
+        dlg = ExecutableSignatureDialog(
+            self.controller,
+            privkey_hex=self._active_privkey_hex,
+            pubkey_xonly=self._active_key_info.pubkey_xonly if self._active_key_info else None,
+            pqc_privkey_hex=self._active_pqc_privkey_hex,
+            pqc_key_info=self._active_pqc_key_info,
+            parent=self,
+        )
+        dlg.exec_()
 
     def _open_qr_scanner_dialog(self) -> None:
         from .camera_dialogs import CameraQRScannerDialog
