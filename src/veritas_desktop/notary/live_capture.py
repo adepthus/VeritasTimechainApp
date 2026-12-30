@@ -49,7 +49,7 @@ ANALOG_HOLE_NOTICE = (
     "Content verifiability state remains UNVERIFIED (dM_verifiability / dM_irreversibility = 0)."
 )
 
-VALID_SOURCE_KINDS = frozenset({"camera_frames", "sensor_telemetry", "audio_chunks"})
+VALID_SOURCE_KINDS = frozenset({"camera_frames", "sensor_telemetry", "audio_chunks", "bci_eeg"})
 _HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 _MAX_EMBED_FRAME_BYTES = 2 * 1024 * 1024  # 2 MiB safety cap per embedded frame
 

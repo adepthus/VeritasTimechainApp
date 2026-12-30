@@ -787,6 +787,215 @@ class NotaryController:
             overwrite=overwrite,
         )
 
+    # ── BCI / EEG (BrainFlow + Synthetic Fallback) & Mind Machine / AVS ───────
+    def bci_brainflow_available(self) -> bool:
+        """Return True iff optional `brainflow` library is installed."""
+        from veritas_desktop.notary.bci_adapter import brainflow_available
+
+        return bool(brainflow_available())
+
+    def bci_profiles(self) -> Dict[str, Dict[str, Any]]:
+        """Return available BCI board profiles (`synthetic`, `muse_2`, `muse_s`, `openbci_*`)."""
+        from veritas_desktop.notary.bci_adapter import BCI_BOARD_PROFILES
+
+        return {k: dict(v) for k, v in BCI_BOARD_PROFILES.items()}
+
+    def sample_bci_preview(
+        self,
+        *,
+        profile: str = "synthetic",
+        epochs: int = 3,
+        window_s: float = 0.5,
+        synthetic_mode: str = "alpha_relax",
+        serial_port: str = "",
+        mac_address: str = "",
+        seed: Optional[int] = None,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> List[Dict[str, Any]]:
+        """Capture privacy-preserving spectral EEG epoch summaries without writing to disk."""
+        from veritas_desktop.notary.bci_adapter import BciSession
+
+        if epochs < 1 or epochs > 200:
+            raise ValueError("epochs musi należeć do zakresu [1, 200].")
+        _check_cancel(cancel_event)
+        out: List[Dict[str, Any]] = []
+        with BciSession(
+            profile=profile,
+            serial_port=serial_port,
+            mac_address=mac_address,
+            synthetic_mode=synthetic_mode,
+            seed=seed,
+        ) as sess:
+            for _ in range(int(epochs)):
+                _check_cancel(cancel_event)
+                ep = sess.read_epoch(window_s=window_s, realtime_sleep=False)
+                out.append(ep.to_telemetry_dict())
+        return out
+
+    def seal_bci_session(
+        self,
+        out_stream_path: str,
+        *,
+        stream_id: str,
+        privkey_hex: str,
+        profile: str = "synthetic",
+        epochs: int = 4,
+        window_s: float = 0.5,
+        synthetic_mode: str = "alpha_relax",
+        serial_port: str = "",
+        mac_address: str = "",
+        pqc_privkey_hex: Optional[str] = None,
+        pqc_pubkey: Optional[str] = None,
+        pqc_alg: Optional[str] = None,
+        checkpoint_interval: int = 4,
+        anchor_after_block_hash: Optional[str] = None,
+        also_write_bundle: bool = True,
+        ai_claim: str = "",
+        overwrite: bool = False,
+        seed: Optional[int] = None,
+        cancel_event: Optional[threading.Event] = None,
+    ):
+        """Capture BCI/EEG band-power epochs (biometric-safe summaries) into `VERITAS-STREAM-V1`."""
+        from veritas_desktop.notary.bci_adapter import BCI_EPISTEMIC_NOTICE, BciSession
+        from veritas_desktop.notary.live_capture import LiveSealedCaptureSession
+
+        if epochs < 1 or epochs > 1000:
+            raise ValueError("epochs musi należeć do zakresu [1, 1000].")
+        _check_cancel(cancel_event)
+        priv_bytes = _parse_privkey_hex(privkey_hex)
+        pqc_priv_bytes: Optional[bytes] = None
+        eff_pqc_alg: Optional[str] = pqc_alg
+        if pqc_privkey_hex is not None and pqc_privkey_hex.strip():
+            pqc_priv_bytes = _parse_pqc_privkey_hex(pqc_privkey_hex, alg=pqc_alg)
+            if eff_pqc_alg is None:
+                eff_pqc_alg = _infer_pqc_alg_from_privkey(pqc_priv_bytes)
+        norm_pqc_pub = _normalize_pqc_key_or_pin(pqc_pubkey)
+
+        session = LiveSealedCaptureSession(
+            stream_id,
+            source_kind="bci_eeg",
+            privkey=priv_bytes,
+            pqc_privkey=pqc_priv_bytes,
+            pqc_pubkey=norm_pqc_pub,
+            pqc_alg=eff_pqc_alg,
+            checkpoint_interval=checkpoint_interval,
+            anchor_after_block_hash=anchor_after_block_hash,
+        )
+        with BciSession(
+            profile=profile,
+            serial_port=serial_port,
+            mac_address=mac_address,
+            synthetic_mode=synthetic_mode,
+            seed=seed,
+        ) as bci:
+            for _ in range(int(epochs)):
+                _check_cancel(cancel_event)
+                ep = bci.read_epoch(window_s=window_s, realtime_sleep=False)
+                session.ingest_sensor_sample(
+                    ep.to_telemetry_dict(),
+                    sensor_id=f"bci:{profile}",
+                )
+        _check_cancel(cancel_event)
+        eff_claim = (
+            f"{ai_claim.strip()} | {BCI_EPISTEMIC_NOTICE}"
+            if ai_claim and ai_claim.strip()
+            else f"BCI EEG spectral session ({profile}, {epochs} epochs) | {BCI_EPISTEMIC_NOTICE}"
+        )
+        return session.freeze_and_seal(
+            out_stream_path,
+            also_write_bundle=also_write_bundle,
+            ai_claim=eff_claim,
+            overwrite=overwrite,
+        )
+
+    def avs_presets(self) -> Dict[str, Dict[str, Any]]:
+        """Return built-in Mind Machine / AVS audio entrainment presets."""
+        from veritas_desktop.workbench.avs_mind_machine import AVS_PRESETS
+
+        return {k: dict(v) for k, v in AVS_PRESETS.items()}
+
+    def render_avs_session(
+        self,
+        out_wav_path: str,
+        *,
+        preset: Optional[str] = None,
+        mode: str = "binaural",
+        carrier_hz: float = 220.0,
+        beat_start_hz: float = 10.0,
+        beat_end_hz: float = 10.0,
+        duration_s: float = 10.0,
+        sample_rate: int = 44100,
+        ambient_noise_gain: float = 0.04,
+        enable_audiostrobe: bool = False,
+        audiostrobe_alternate_eyes: bool = False,
+        photosensitive_acknowledged: bool = False,
+        also_seal_bundle: bool = False,
+        privkey_hex: Optional[str] = None,
+        pqc_privkey_hex: Optional[str] = None,
+        pqc_pubkey: Optional[str] = None,
+        pqc_alg: Optional[str] = None,
+        ai_claim: str = "",
+        overwrite: bool = False,
+        cancel_event: Optional[threading.Event] = None,
+    ) -> Dict[str, Any]:
+        """Synthesize a deterministic AVS WAV session (AudioStrobe gated fail-closed) and optionally seal it."""
+        from veritas_desktop.workbench.avs_mind_machine import (
+            AvsSessionConfig,
+            config_from_preset,
+            export_avs_wav,
+        )
+
+        _check_cancel(cancel_event)
+        if preset:
+            cfg = config_from_preset(
+                preset,
+                duration_s=duration_s,
+                sample_rate=sample_rate,
+                enable_audiostrobe=enable_audiostrobe,
+                audiostrobe_alternate_eyes=audiostrobe_alternate_eyes,
+                photosensitive_acknowledged=photosensitive_acknowledged,
+            )
+        else:
+            cfg = AvsSessionConfig(
+                mode=mode,
+                carrier_hz=carrier_hz,
+                beat_start_hz=beat_start_hz,
+                beat_end_hz=beat_end_hz,
+                duration_s=duration_s,
+                sample_rate=sample_rate,
+                ambient_noise_gain=ambient_noise_gain,
+                enable_audiostrobe=enable_audiostrobe,
+                audiostrobe_alternate_eyes=audiostrobe_alternate_eyes,
+                photosensitive_acknowledged=photosensitive_acknowledged,
+            )
+        render_res = export_avs_wav(cfg, out_wav_path, overwrite=overwrite)
+        _check_cancel(cancel_event)
+
+        seal_res = None
+        if also_seal_bundle:
+            eff_claim = ai_claim.strip() or (
+                f"AVS Mind Machine session ({render_res.mode}, "
+                f"{render_res.beat_start_hz:.1f}->{render_res.beat_end_hz:.1f} Hz, "
+                f"AudioStrobe={'ON' if render_res.audiostrobe_enabled else 'OFF'})"
+            )
+            seal_res = self.seal_target(
+                render_res.wav_path,
+                output_dir=str(Path(render_res.wav_path).parent),
+                ai_claim=eff_claim,
+                privkey_hex=privkey_hex,
+                pqc_privkey_hex=pqc_privkey_hex,
+                pqc_pubkey=pqc_pubkey,
+                pqc_alg=pqc_alg,
+                export_receipt=False,
+                overwrite=overwrite,
+                cancel_event=cancel_event,
+            )
+
+        return {
+            "render": render_res,
+            "seal": seal_res,
+        }
+
     def pqc_backend_name(self, *, alg: str = _PQC_ALG_SLH_DSA) -> Optional[str]:
         """Return active NIST FIPS 205 / FIPS 204 backend name for `alg`, or None if unavailable."""
         from veritas_lite.pqc_core import get_pqc_backend

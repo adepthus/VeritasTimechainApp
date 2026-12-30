@@ -346,6 +346,8 @@ class NotaryWidget(QWidget):
         self.chk_seal_hybrid_pqc.setChecked(False)
         self.btn_seal_live_capture = QPushButton("Kamera / Sensor (Stream v1)...", page)
         self.btn_seal_live_capture.clicked.connect(self._open_live_capture_dialog)
+        self.btn_seal_bci_avs = QPushButton("BCI / Mind Machine...", page)
+        self.btn_seal_bci_avs.clicked.connect(self._open_bci_avs_dialog)
         self.btn_run_seal = QPushButton("Zapieczętuj (Seal)", page)
         self.btn_run_seal.setObjectName("PrimaryBtn")
         self.btn_run_seal.clicked.connect(lambda: self._start_seal(overwrite=False))
@@ -353,6 +355,7 @@ class NotaryWidget(QWidget):
         opts_row.addWidget(self.chk_seal_hybrid_pqc)
         opts_row.addStretch(1)
         opts_row.addWidget(self.btn_seal_live_capture)
+        opts_row.addWidget(self.btn_seal_bci_avs)
         opts_row.addWidget(self.btn_run_seal)
         layout.addLayout(opts_row)
 
@@ -1156,6 +1159,41 @@ class NotaryWidget(QWidget):
             self.lbl_status.setText(
                 f"Zapieczętowano VERITAS-STREAM-V1 ({res.chunk_count} próbek, EOS=True)."
             )
+
+    def _open_bci_avs_dialog(self) -> None:
+        from .bci_avs_dialog import BciAvsDialog
+
+        dlg = BciAvsDialog(
+            self.controller,
+            privkey_hex=self._active_privkey_hex,
+            pqc_privkey_hex=self._active_pqc_privkey_hex,
+            pqc_key_info=self._active_pqc_key_info,
+            parent=self,
+        )
+        dlg.exec_()
+        if dlg.bci_capture_result is not None:
+            res = dlg.bci_capture_result
+            self.edit_chain_path.setText(res.stream_path)
+            self.txt_seal_output.setPlainText(
+                f"OK — Zapieczętowano sesję BCI (VERITAS-STREAM-V1, EOS={res.eos_sealed})\n"
+                f"stream_path : {res.stream_path}\n"
+                f"tree_root   : {res.tree_root}\n"
+                f"bundle_path : {res.bundle_path or 'brak'}\n"
+                f"\n{res.analog_hole_notice}"
+            )
+            self.lbl_status.setText(
+                f"Zapieczętowano sesję BCI ({res.chunk_count} epok EEG, EOS=True)."
+            )
+        elif dlg.avs_result is not None:
+            rnd = dlg.avs_result["render"]
+            seal = dlg.avs_result.get("seal")
+            self.txt_seal_output.setPlainText(
+                f"OK — Wygenerowano sesję Mind Machine / AVS ({rnd.mode})\n"
+                f"WAV         : {rnd.wav_path}\n"
+                f"wav_sha256  : {rnd.wav_sha256}\n"
+                f"Bundle      : {seal.bundle_path if seal else 'nie wybrano'}"
+            )
+            self.lbl_status.setText(f"Wygenerowano sesję AVS WAV ({rnd.mode}).")
 
     def _open_qr_scanner_dialog(self) -> None:
         from .camera_dialogs import CameraQRScannerDialog
