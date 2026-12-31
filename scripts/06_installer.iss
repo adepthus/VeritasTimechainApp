@@ -16,8 +16,12 @@
 
 #define MyAppName "Veritas Timechain Suite"
 #define MyAppShortName "Veritas Timechain"
-#define MyAppVersion "21.7.0"
-#define MyAppNumericVersion "21.7.0.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "21.7.0"
+#endif
+#ifndef MyAppNumericVersion
+  #define MyAppNumericVersion "21.7.0.0"
+#endif
 #define MyAppPublisher "Veritas Protocol Network / Wojciech 'adepthus' Durmaj"
 ; TODO(maintainer): verify that veritas-protocol.network is registered and controlled by the project
 ; before publishing an installer that points users to it. Domain left unchanged on purpose.

@@ -41,25 +41,31 @@ HIDDEN = [
     "veritas_lite", "veritas_lite._json_strict", "veritas_lite.pqc_core",
     "veritas_lite.stream", "veritas_lite._stream_merkle",
     "veritas_lite.extensions", "veritas_lite.extensions.dual_rail",
+    "veritas_lite.extensions.zk_shield",
     "veritas_core",
     "veritas_desktop", "veritas_desktop._compat", "veritas_desktop._paths",
     # notary zone
     "veritas_desktop.notary", "veritas_desktop.notary._veritas_lite_bridge",
-    "veritas_desktop.notary.audit_trail", "veritas_desktop.notary.streaming_seal_engine",
+    "veritas_desktop.notary.audit_trail", "veritas_desktop.notary.bci_adapter",
+    "veritas_desktop.notary.live_capture", "veritas_desktop.notary.streaming_seal_engine",
     "veritas_desktop.notary.timestamp_engine", "veritas_desktop.notary.veritas_engine",
     "veritas_desktop.notary.veritas_manifest", "veritas_desktop.notary.veritas_stream_engine",
     "veritas_desktop.notary.wire_format",
     # signing zone
-    "veritas_desktop.signing", "veritas_desktop.signing.airgap_qr",
+    "veritas_desktop.signing", "veritas_desktop.signing.adaptor_schnorr",
+    "veritas_desktop.signing.airgap_qr",
     "veritas_desktop.signing.bip39_engine", "veritas_desktop.signing.bip47_taproot_payment",
     "veritas_desktop.signing.derivation_paths", "veritas_desktop.signing.dual_chain_wallet",
     "veritas_desktop.signing.duress_lock", "veritas_desktop.signing.entropy_engine",
+    "veritas_desktop.signing.executable_capability",
     "veritas_desktop.signing.hwi_engine", "veritas_desktop.signing.identity_engine",
     "veritas_desktop.signing.multisig_engine", "veritas_desktop.signing.sign_and_broadcast",
-    "veritas_desktop.signing.signature_utils", "veritas_desktop.signing.verify_taproot",
+    "veritas_desktop.signing.signature_utils", "veritas_desktop.signing.taproot_mast",
+    "veritas_desktop.signing.verify_taproot",
     "veritas_desktop.signing.wallet_utxo",
     # ai zone
-    "veritas_desktop.ai", "veritas_desktop.ai.veritas_ai_bundle",
+    "veritas_desktop.ai", "veritas_desktop.ai.domain_model_pack",
+    "veritas_desktop.ai.veritas_ai_bundle",
     "veritas_desktop.ai.veritas_ai_receipt", "veritas_desktop.ai.veritas_ai_verify",
     "veritas_desktop.ai.veritas_check", "veritas_desktop.ai.veritas_iteration_loop",
     # network zone
@@ -73,7 +79,11 @@ HIDDEN = [
     "veritas_desktop.ui", "veritas_desktop.ui.capture_engine",
     "veritas_desktop.ui.dependency_probe", "veritas_desktop.ui.dual_chain_wallet_dialog",
     "veritas_desktop.ui.glass_terminal", "veritas_desktop.ui.i18n_engine",
-    "veritas_desktop.ui.notary_widget", "veritas_desktop.ui.notary_widget.controller",
+    "veritas_desktop.ui.notary_widget", "veritas_desktop.ui.notary_widget.bci_avs_dialog",
+    "veritas_desktop.ui.notary_widget.camera_dialogs",
+    "veritas_desktop.ui.notary_widget.capability_dialog",
+    "veritas_desktop.ui.notary_widget.controller",
+    "veritas_desktop.ui.notary_widget.domain_pack_dialog",
     "veritas_desktop.ui.notary_widget.epistemic_card", "veritas_desktop.ui.notary_widget.workers",
     "veritas_desktop.ui.notary_widget.widget", "veritas_desktop.ui.qt_compat",
     "veritas_desktop.ui.qt_customizer", "veritas_desktop.ui.qt_dialogs",
@@ -81,6 +91,7 @@ HIDDEN = [
     "veritas_desktop.ui.ui_theme", "veritas_desktop.ui.watermark_ticker",
     # workbench zone
     "veritas_desktop.workbench", "veritas_desktop.workbench.audio_reactive",
+    "veritas_desktop.workbench.avs_mind_machine",
     "veritas_desktop.workbench.block_fx_engine", "veritas_desktop.workbench.gel_cyber_presets",
     "veritas_desktop.workbench.gel_prism", "veritas_desktop.workbench.gpu_engine",
     "veritas_desktop.workbench.screensaver", "veritas_desktop.workbench.shader_cache",
@@ -149,6 +160,25 @@ else:
         print(f"[timechain.spec] z3 collect_submodules pominiete (opcjonalne): {_z3_err}")
         HIDDEN.append("z3")
 
+# Opcjonalne pakiety natywne/leniwie ładowane (PQC FIPS 204/205, OpenCV QR/kamera,
+# pyserial dla sensorów). Gdy obecne w venv budującym, trafiają do bundla.
+for _opt_pkg, _collect_all_subs in (
+    ("pqcrypto", True),
+    ("serial", True),
+    ("cv2", False),
+):
+    try:
+        __import__(_opt_pkg)
+    except Exception as _opt_err:
+        print(f"[timechain.spec] {_opt_pkg} opcjonalne, pominieto: {_opt_err}")
+    else:
+        HIDDEN.append(_opt_pkg)
+        if _collect_all_subs:
+            try:
+                HIDDEN.extend(collect_submodules(_opt_pkg))
+            except Exception as _opt_err:
+                print(f"[timechain.spec] {_opt_pkg} collect_submodules pominiete: {_opt_err}")
+
 seen, hiddenimports = set(), []
 for h in HIDDEN:
     if h and h not in seen:
@@ -185,6 +215,14 @@ if os.path.isdir(veritas_map_dir):
             datas.append((full, os.path.join("doc", "veritas_map")))
 
 binaries = []
+try:
+    import embit.util.ctypes_secp256k1 as _embit_csecp
+    _secp_lib = _embit_csecp._find_library()
+    if _secp_lib and os.path.isfile(_secp_lib):
+        binaries.append((_secp_lib, os.path.join("embit", "util", "prebuilt")))
+except Exception as _secp_err:
+    print(f"[timechain.spec] OSTRZEZENIE: nie znaleziono natywnego libsecp256k1 z embit: {_secp_err}")
+
 _veritas_core_dirs = (
     ".",
     os.path.join("crates", "veritas_core", "target", "release"),
