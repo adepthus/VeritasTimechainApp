@@ -74,16 +74,18 @@ def _run_selftest_full() -> int:
     code = _run_selftest()
     if code != 0:
         return code
-    lines = ["", "=== 2026 Easter Egg Capability Self-Test ==="]
+    lines = ["", "=== Extended Cryptographic & Capability Self-Test ==="]
     try:
         import veritas_lite
-        from veritas_lite.pqc_core import PQC_SUPPORTED_ALGS, require_pqc_backend
+        from veritas_lite import pqc_core
 
-        for alg in PQC_SUPPORTED_ALGS:
-            backend = require_pqc_backend(alg=alg)
+        has_multi_pqc = hasattr(pqc_core, "PQC_SUPPORTED_ALGS")
+        supported_algs = getattr(pqc_core, "PQC_SUPPORTED_ALGS", ("SLH-DSA-SHA2-128s",))
+        for alg in supported_algs:
+            backend = pqc_core.require_pqc_backend(alg=alg) if has_multi_pqc else pqc_core.require_pqc_backend()
             pk, sk = backend.keygen()
-            sig = backend.sign(sk, b"veritas-nye-2026")
-            if not backend.verify(pk, b"veritas-nye-2026", sig):
+            sig = backend.sign(sk, b"veritas-selftest")
+            if not backend.verify(pk, b"veritas-selftest", sig):
                 raise RuntimeError(f"{alg} round-trip verify returned False")
             lines.append(f"OK   PQC {alg} [{backend.name}] (sig={len(sig)} B)")
 
@@ -145,9 +147,9 @@ def _run_selftest_full() -> int:
             __import__(opt_mod)
             lines.append(f"OK   Native/Sensor module: {opt_mod}")
 
-        lines.append(f"Easter Egg Full Self-Test OK (veritas_lite {veritas_lite.__version__}).\n")
+        lines.append(f"Extended Self-Test OK (veritas_lite {veritas_lite.__version__}).\n")
     except Exception as exc:
-        lines.append(f"FAIL Easter Egg Full Self-Test: {type(exc).__name__}: {exc}\n")
+        lines.append(f"FAIL Extended Self-Test: {type(exc).__name__}: {exc}\n")
         try:
             sys.stdout.write("\n".join(lines))
             sys.stdout.flush()
