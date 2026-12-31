@@ -1128,6 +1128,19 @@ class NotaryWidget(QWidget):
         if path:
             self.edit_verify_content.setText(path)
 
+    def open_tool_dialog(self, tool_name: str) -> None:
+        """Open one of the specialized local dialogs directly (from Settings or HUD menu)."""
+        dispatch = {
+            "bci_avs": self._open_bci_avs_dialog,
+            "live_capture": self._open_live_capture_dialog,
+            "qr_scanner": self._open_qr_scanner_dialog,
+            "capability": self._open_capability_dialog,
+            "domain_pack": self._open_domain_pack_dialog,
+        }
+        fn = dispatch.get(tool_name)
+        if fn is not None:
+            fn()
+
     def _open_live_capture_dialog(self) -> None:
         from .camera_dialogs import LiveCaptureDialog
 

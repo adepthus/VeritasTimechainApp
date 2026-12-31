@@ -178,6 +178,7 @@ Veritas mitigates these threats by pinning commitments to deterministic hashes, 
 | Whitepaper v5: thermodynamic grounding | [doc/Thermodynamic_Grounding_of_Epistemic_Integrity_v5.md](doc/Thermodynamic_Grounding_of_Epistemic_Integrity_v5.md) |
 | Correspondence & provenance register | [doc/CORRESPONDENCE_AND_PROVENANCE.md](doc/CORRESPONDENCE_AND_PROVENANCE.md) |
 | Exlibris | [doc/EXLIBRIS_BITCOIN.md](doc/EXLIBRIS_BITCOIN.md) |
+| Mind Machine AVS synthesizer & BCI/EEG adapter guide | [doc/MIND_MACHINE_AND_BCI.md](doc/MIND_MACHINE_AND_BCI.md) |
 | Release notes & verification (`v21.7.0`) | [doc/RELEASE_v21.7.0.md](doc/RELEASE_v21.7.0.md) |
 | Release notes & verification (`v21.6.0`) | [doc/RELEASE_v21.6.0.md](doc/RELEASE_v21.6.0.md) |
 | Build scripts & ABI checks | [scripts/README.md](scripts/README.md) |

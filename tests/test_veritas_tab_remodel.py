@@ -40,8 +40,14 @@ def test_veritas_tab_components_exist(app):
     assert hasattr(dlg, "chk_always_seal")
     assert hasattr(dlg, "tag_input")
     assert hasattr(dlg, "hdr_notary_hub")
+    assert hasattr(dlg, "btn_open_notary_widget")
     assert hasattr(dlg, "btn_open_notary")
     assert hasattr(dlg, "btn_quick_verify")
+    assert hasattr(dlg, "hdr_mind_lab")
+    assert hasattr(dlg, "btn_open_bci_avs")
+    assert hasattr(dlg, "btn_open_live_stream")
+    assert hasattr(dlg, "btn_open_capability")
+    assert hasattr(dlg, "btn_open_domain_pack")
     
     # Right column: OTS, RFC 3161, OP_RETURN
     assert hasattr(dlg, "hdr_ots")
@@ -118,3 +124,16 @@ def test_ots_warning_toggle(app):
     dlg.chk_opr_enable.setChecked(False)
     dlg.chk_ots_enable.setChecked(False)
     assert dlg.ots_warning_lbl.isHidden()
+
+
+def test_veritas_tab_no_raw_latex_or_v103_overclaims(app):
+    cfg = ConfigManager()
+    dlg = PyQtSettingsDialog(cfg, None)
+
+    for w in dlg.tab_veritas.findChildren(object):
+        txt = str(getattr(w, "text", lambda: "")())
+        assert "$M_E$" not in txt
+        assert "\\text{block}" not in txt
+        assert "Veritas v10.3" not in txt
+        assert "halucynacjami AI" not in txt
+        assert "Kwalifikowany Znacznik Czasu" not in txt

@@ -664,7 +664,7 @@ class PyQtSettingsDialog(QDialog):
 
             # Tab 4: Veritas
             if hasattr(self, "hdr_v_wm"):
-                self.hdr_v_wm.setText(f"<b style='color:#38bdf8; font-size:12px;'>{_t('settings.veritas_wm_hdr', default='🛡️ Warstwa L3: Veritas Watermark & Epistemic Seal (Veritas v10.3)')}</b>")
+                self.hdr_v_wm.setText(f"<b style='color:#38bdf8; font-size:12px;'>{_t('settings.veritas_wm_hdr', default='🛡️ Warstwa L3: Veritas Watermark & Epistemic Seal')}</b>")
             if hasattr(self, "chk_inc_seal"):
                 self.chk_inc_seal.setText(_t("settings.veritas_inc_seal_chk", default="Dołącz Veritas Epistemic Seal do watermarku"))
             if hasattr(self, "chk_always_seal"):
@@ -672,7 +672,7 @@ class PyQtSettingsDialog(QDialog):
             if hasattr(self, "hdr_notary_hub"):
                 self.hdr_notary_hub.setText(f"<b style='color:#c084fc; font-size:12px;'>{_t('settings.veritas_notary_hub_hdr', default='⚖️ Biurko Notariusza Veritas & Narzędzia Dowodowe')}</b>")
             if hasattr(self, "btn_open_notary"):
-                self.btn_open_notary.setText(_t("settings.veritas_open_notary_btn", default="📜 Otwórz Biurko Notariusza (Sovereign Desk)"))
+                self.btn_open_notary.setText(_t("settings.veritas_open_notary_btn", default="📜 Klasyczne Biurko Wsadowe (PNG / PDF / OTS)"))
             if hasattr(self, "btn_quick_verify"):
                 self.btn_quick_verify.setText(_t("settings.veritas_quick_verify_btn", default="🔍 Zweryfikuj Plik lub Pieczęć..."))
             if hasattr(self, "hdr_ots"):
@@ -686,7 +686,7 @@ class PyQtSettingsDialog(QDialog):
             if hasattr(self, "btn_ots_submit"):
                 self.btn_ots_submit.setText(_t("settings.veritas_ots_submit_btn", default="⚡ Wyślij do OTS"))
             if hasattr(self, "hdr_rfc"):
-                self.hdr_rfc.setText(f"<b style='color:#f59e0b; font-size:12px;'>{_t('settings.veritas_rfc_hdr', default='🏛️ Warstwa L2-B: Kwalifikowany Znacznik Czasu (RFC 3161 TSA)')}</b>")
+                self.hdr_rfc.setText(f"<b style='color:#f59e0b; font-size:12px;'>{_t('settings.veritas_rfc_hdr', default='🏛️ Warstwa L2-B: Znacznik Czasu X.509 / PKI (RFC 3161 TSA)')}</b>")
             if hasattr(self, "btn_rfc_verify"):
                 self.btn_rfc_verify.setText(_t("settings.veritas_rfc_verify_btn", default="🔍 Zweryfikuj TSR"))
             if hasattr(self, "btn_rfc_submit"):
@@ -3026,9 +3026,18 @@ class PyQtSettingsDialog(QDialog):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        scroll.setStyleSheet(
+            "QScrollArea { background: transparent; }"
+            "QScrollBar:vertical { background: rgba(15, 23, 42, 0.75); width: 10px; margin: 2px; border-radius: 5px; }"
+            "QScrollBar::handle:vertical { background: rgba(56, 189, 248, 0.55); min-height: 28px; border-radius: 5px; }"
+            "QScrollBar::handle:vertical:hover { background: rgba(56, 189, 248, 0.85); }"
+            "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
+        )
         content = QWidget()
         scroll.setWidget(content)
         main_h_layout = QHBoxLayout(content)
+        main_h_layout.setContentsMargins(6, 6, 10, 12)
         main_h_layout.setSpacing(14)
 
         # ---------------- LEWA KOLUMNA: WARSTWA L3 & CENTRUM NOTARIALNE ----------------
@@ -3050,22 +3059,23 @@ class PyQtSettingsDialog(QDialog):
         motto_title.setWordWrap(True)
         gp_lay.addWidget(motto_title)
 
-        motto_sub = QLabel("<span style='color:#94a3b8; font-size:9px; font-weight:bold;'>TRUTH AS PATTERN → IDENTITY AS INTENTION → TIME AS EVOLUTION</span>")
+        motto_sub = QLabel("<span style='color:#94a3b8; font-size:9px; font-weight:bold;'>BYTES AS COMMITMENT → IDENTITY AS ACCOUNTABILITY → POW AS IRREVERSIBLE ORDER</span>")
         motto_sub.setWordWrap(True)
         gp_lay.addWidget(motto_sub)
 
         phil_desc = QLabel(
             "<p style='color:#cbd5e1; font-size:11px; margin: 4px 0 0 0; line-height: 1.4;'>"
-            "Zintegrowany <b>Suwerenny Notariat Cyfrowy Veritas</b> wiąże twierdzenia wiedzy, pliki i dokumenty "
-            "z nieodwracalną szyną Proof-of-Work. Tworzy matematyczny <b>Dowód Wcześniejszości (Proof-of-Anteriority)</b> "
-            "o rosnącej Masie Epistemicznej ($M_E$), zabezpieczając twórczość przed rewizjonizmem i halucynacjami AI."
+            "Zintegrowany <b>Suwerenny Notariat Cyfrowy Veritas</b> wiąże pliki, strumienie i artefakty AI "
+            "z nieodwracalną szyną Proof-of-Work. Tworzy weryfikowalny offline <b>Dowód Wcześniejszości (Proof-of-Anteriority)</b> "
+            "z dwuskładnikową Masą Epistemiczną <b>M<sub>E</sub> = (M<sub>irreversibility</sub>, M<sub>verifiability</sub>)</b> — "
+            "oddzielając fizyczny koszt przepisania historii od zewnętrznej weryfikacji treści (<i>PoW &ne; Prawda</i>)."
             "</p>"
         )
         phil_desc.setWordWrap(True)
         gp_lay.addWidget(phil_desc)
         left_col.addWidget(group_phil)
 
-        # 2. Warstwa L3: Veritas Watermark & Epistemic Seal (Veritas v10.3)
+        # 2. Warstwa L3: Veritas Watermark & Epistemic Seal
         group_v_wm = QFrame(content)
         group_v_wm.setStyleSheet(
             "background-color: rgba(15, 23, 42, 0.75); "
@@ -3076,15 +3086,16 @@ class PyQtSettingsDialog(QDialog):
         gvw_lay.setContentsMargins(12, 10, 12, 10)
         gvw_lay.setSpacing(8)
 
-        self.hdr_v_wm = QLabel("<b style='color:#38bdf8; font-size:12px;'>🛡️ Warstwa L3: Veritas Watermark & Epistemic Seal (Veritas v10.3)</b>")
+        self.hdr_v_wm = QLabel("<b style='color:#38bdf8; font-size:12px;'>🛡️ Warstwa L3: Veritas Watermark & Epistemic Seal</b>")
         self.hdr_v_wm.setWordWrap(True)
         gvw_lay.addWidget(self.hdr_v_wm)
 
         wm_desc = QLabel(
             "<p style='color:#cbd5e1; font-size:11px; margin: 0; line-height: 1.4;'>"
-            "Pieczęć Epistemiczna wstrzykuje deterministyczny 64-bitowy <b>Seal ID</b> oraz metadane kryptograficzne "
-            "bezpośrednio do bloków obrazów PNG (bloki <code>tEXt/zTXt</code>) i dokumentów PDF (Adobe XMP). "
-            "Umożliwia autonomiczną weryfikację integralności, czasu i tożsamości twórcy w stałym czasie <b>O(1)</b>."
+            "Pieczęć Epistemiczna wstrzykuje metadane kryptograficzne oraz identyfikator zobowiązania "
+            "do bloków obrazów PNG (<code>tEXt/zTXt</code>) i dokumentów PDF (Adobe XMP). "
+            "Kanoniczny identyfikator L3 to 256-bitowy <code>blake2b_...</code> (64-bitowy skrót <code>0x...</code> służy jako zwięzły "
+            "znacznik wyszukiwania; pełna weryfikacja czasu wymaga łańcucha PoW lub dowodu OTS/SPV)."
             "</p>"
         )
         wm_desc.setWordWrap(True)
@@ -3113,14 +3124,14 @@ class PyQtSettingsDialog(QDialog):
 
         math_card = QLabel(
             "<div style='background-color: rgba(30, 41, 59, 0.6); border: 1px dashed rgba(148, 163, 184, 0.3); border-radius: 4px; padding: 6px; font-family: monospace; font-size: 10px; color: #a5f3fc; line-height: 1.3;'>"
-            "SealID = Truncate₆₄( H( BlockHeight ∥ BlockHash ∥ FileHash ∥ EpistemicTag ) )"
+            "L3 Canonical: blake2b_ + BLAKE2b-256( height : hash : glyph : tag ) &nbsp;|&nbsp; Tag₆₄: 0x + SHA-256(...)[:16]"
             "</div>"
         )
         math_card.setWordWrap(True)
         gvw_lay.addWidget(math_card)
         left_col.addWidget(group_v_wm)
 
-        # 3. Centrum Notariatu i Weryfikacji Epistemicznej (Zastępuje dawne paski Mainnetu)
+        # 3. Centrum Notariatu i Weryfikacji Epistemicznej
         group_desk = QFrame(content)
         group_desk.setStyleSheet(
             "background-color: rgba(15, 23, 42, 0.75); "
@@ -3137,9 +3148,9 @@ class PyQtSettingsDialog(QDialog):
 
         desk_desc = QLabel(
             "<p style='color:#cbd5e1; font-size:11px; margin: 0; line-height: 1.4;'>"
-            "Zarządzaj suwerennym procesem certyfikacji dowodowej. Otwórz Cyfrowe Biurko Notariusza "
-            "w celu masowego stemplowania plików dowolnego typu (PDF, PNG, DOCX, ZIP, kody) lub natychmiast "
-            "zweryfikuj integralność i zakotwiczenie istniejącego pliku."
+            "Uruchom 5-zakładkowy <b>Veritas Notary Widget</b> (paczki <code>.veritas.json</code>, hybryda post-kwantowa "
+            "<code>ML-DSA-87</code> / <code>SLH-DSA</code>, piny <code>sha256:</code>, strumienie <code>VERITAS-STREAM-V1</code>) "
+            "lub klasyczne biurko wsadowe dla plików PNG/PDF/OTS."
             "</p>"
         )
         desk_desc.setWordWrap(True)
@@ -3148,8 +3159,13 @@ class PyQtSettingsDialog(QDialog):
         desk_btn_lay = QVBoxLayout()
         desk_btn_lay.setSpacing(6)
 
-        self.btn_open_notary = QPushButton("📜 Otwórz Biurko Notariusza (Sovereign Desk)")
-        self.btn_open_notary.setStyleSheet("background-color: #7c3aed; color: white; font-weight: bold; padding: 6px 14px; border-radius: 4px;")
+        self.btn_open_notary_widget = QPushButton("🛡️ Otwórz Veritas Notary Widget (PQC / v1.3)")
+        self.btn_open_notary_widget.setStyleSheet("background-color: #6d28d9; color: white; font-weight: bold; padding: 6px 14px; border-radius: 4px;")
+        self.btn_open_notary_widget.clicked.connect(self.action_open_notary_widget)
+        desk_btn_lay.addWidget(self.btn_open_notary_widget)
+
+        self.btn_open_notary = QPushButton("📜 Klasyczne Biurko Wsadowe (PNG / PDF / OTS)")
+        self.btn_open_notary.setStyleSheet("background-color: #334155; color: #e2e8f0; font-weight: bold; padding: 6px 14px; border-radius: 4px;")
         self.btn_open_notary.clicked.connect(self.action_open_notary_desk)
         desk_btn_lay.addWidget(self.btn_open_notary)
 
@@ -3160,6 +3176,59 @@ class PyQtSettingsDialog(QDialog):
 
         gd_lay.addLayout(desk_btn_lay)
         left_col.addWidget(group_desk)
+
+        # 3B. Mind Machine AVS, BCI/EEG, Kamera/Sensory & Podpisy Wykonalne
+        group_lab = QFrame(content)
+        group_lab.setStyleSheet(
+            "background-color: rgba(15, 23, 42, 0.75); "
+            "border: 1px solid rgba(20, 184, 166, 0.45); "
+            "border-radius: 8px; padding: 6px;"
+        )
+        glab_lay = QVBoxLayout(group_lab)
+        glab_lay.setContentsMargins(12, 10, 12, 10)
+        glab_lay.setSpacing(8)
+
+        self.hdr_mind_lab = QLabel("<b style='color:#2dd4bf; font-size:12px;'>🧠 Mind Machine AVS, BCI/EEG & Podpisy Wykonalne</b>")
+        self.hdr_mind_lab.setWordWrap(True)
+        glab_lay.addWidget(self.hdr_mind_lab)
+
+        lab_desc = QLabel(
+            "<p style='color:#cbd5e1; font-size:11px; margin: 0; line-height: 1.4;'>"
+            "• <b>Mind Machine AVS &amp; BCI/EEG:</b> synteza audio <i>binaural / isochronic / hybrid</i> (Delta–Beta + eksport WAV, "
+            "nośna <code>19,2 kHz AudioStrobe</code> domyślnie OFF za bramką fotouczuleniową) oraz adapter EEG "
+            "(BrainFlow Muse/OpenBCI + tryb syntetyczny, zapis wyłącznie pasm i <code>raw_eeg_sha256</code> w stanie <code>UNVERIFIED</code>).<br>"
+            "• <b>Kamera / QR &amp; Podpisy Wykonalne:</b> skaner QR Air-Gap, strumień <code>VERITAS-STREAM-V1</code>, "
+            "polityki AST <code>veritas_capability_v1</code> + BIP-340 Adaptor + Taproot MAST oraz bramka modeli <code>DomainModelGate</code>."
+            "</p>"
+        )
+        lab_desc.setWordWrap(True)
+        glab_lay.addWidget(lab_desc)
+
+        lab_grid = QGridLayout()
+        lab_grid.setSpacing(6)
+
+        self.btn_open_bci_avs = QPushButton("🎧 Mind Machine & BCI/EEG")
+        self.btn_open_bci_avs.setStyleSheet("background-color: #0f766e; color: white; font-weight: bold; padding: 6px 10px; border-radius: 4px;")
+        self.btn_open_bci_avs.clicked.connect(lambda: self.action_open_notary_tool("bci_avs"))
+        lab_grid.addWidget(self.btn_open_bci_avs, 0, 0)
+
+        self.btn_open_live_stream = QPushButton("📷 Live Kamera / Sensory")
+        self.btn_open_live_stream.setStyleSheet("background-color: #0369a1; color: white; font-weight: bold; padding: 6px 10px; border-radius: 4px;")
+        self.btn_open_live_stream.clicked.connect(lambda: self.action_open_notary_tool("live_capture"))
+        lab_grid.addWidget(self.btn_open_live_stream, 0, 1)
+
+        self.btn_open_capability = QPushButton("⚡ Podpisy Wykonalne (AST/MAST)")
+        self.btn_open_capability.setStyleSheet("background-color: #4f46e5; color: white; font-weight: bold; padding: 6px 10px; border-radius: 4px;")
+        self.btn_open_capability.clicked.connect(lambda: self.action_open_notary_tool("capability"))
+        lab_grid.addWidget(self.btn_open_capability, 1, 0)
+
+        self.btn_open_domain_pack = QPushButton("🤖 Domain Model Pack & Gate")
+        self.btn_open_domain_pack.setStyleSheet("background-color: #7e22ce; color: white; font-weight: bold; padding: 6px 10px; border-radius: 4px;")
+        self.btn_open_domain_pack.clicked.connect(lambda: self.action_open_notary_tool("domain_pack"))
+        lab_grid.addWidget(self.btn_open_domain_pack, 1, 1)
+
+        glab_lay.addLayout(lab_grid)
+        left_col.addWidget(group_lab)
         left_col.addStretch()
 
         # ---------------- PRAWA KOLUMNA: WARSTWY L2 ORAZ L1 ----------------
@@ -3183,9 +3252,9 @@ class PyQtSettingsDialog(QDialog):
 
         ots_desc = QLabel(
             "<p style='color:#cbd5e1; font-size:11px; margin: 0; line-height: 1.4;'>"
-            "Agreguje hashe plików w drzewach Merkle zakotwiczonych bezpośrednio w blokach Bitcoina. "
-            "Tworzy niezaprzeczalny, bezpłatny dowód istnienia przed blokiem ($t \\le t_{\\text{block}}$) "
-            "bez ponoszenia opłat on-chain."
+            "Agreguje hashe plików w drzewach Merkle (RFC 6962) zakotwiczonych bezpośrednio w nagłówkach bloków Bitcoina. "
+            "Tworzy weryfikowalny offline, bezpłatny dowód istnienia przed blokiem (<b>t &le; t<sub>block</sub></b>) "
+            "bez opłat transakcyjnych on-chain."
             "</p>"
         )
         ots_desc.setWordWrap(True)
@@ -3225,7 +3294,7 @@ class PyQtSettingsDialog(QDialog):
         go_lay.addLayout(ots_buttons_lay)
         right_col.addWidget(group_ots)
 
-        # 5. Warstwa L2-B: Integracja Kwalifikowanego Znaku Czasu (RFC 3161 TSA)
+        # 5. Warstwa L2-B: Zewnętrzny Znacznik Czasu X.509 / PKI (RFC 3161 TSA)
         group_rfc = QFrame(content)
         group_rfc.setStyleSheet(
             "background-color: rgba(15, 23, 42, 0.75); "
@@ -3236,20 +3305,21 @@ class PyQtSettingsDialog(QDialog):
         grf_lay.setContentsMargins(12, 10, 12, 10)
         grf_lay.setSpacing(8)
 
-        self.hdr_rfc = QLabel("<b style='color:#f59e0b; font-size:12px;'>🏛️ Warstwa L2-B: Kwalifikowany Znacznik Czasu (RFC 3161 TSA)</b>")
+        self.hdr_rfc = QLabel("<b style='color:#f59e0b; font-size:12px;'>🏛️ Warstwa L2-B: Znacznik Czasu X.509 / PKI (RFC 3161 TSA)</b>")
         self.hdr_rfc.setWordWrap(True)
         grf_lay.addWidget(self.hdr_rfc)
 
         rfc_desc = QLabel(
             "<p style='color:#cbd5e1; font-size:11px; margin: 0; line-height: 1.4;'>"
-            "Klasyczny, prawnie uznawany (eIDAS / X.509) znacznik czasu pobierany od zaufanego urzędu certyfikacji (TSA). "
-            "Stanowi komplementarny dowód notarialny dla tradycyjnych instytucji prawnych i sądów."
+            "Opcjonalny mostek zgodności ze standardem RFC 3161 (infrastruktura X.509 / PKI, poza bezurzędowym rdzeniem PoW). "
+            "Domyślny serwer testowy (<code>freetsa.org</code>) wydaje <b>niekwalifikowane</b> tokeny TSR; "
+            "skutek kwalifikowany eIDAS wymaga skonfigurowania akredytowanego dostawcy QTSP oraz jego certyfikatu CA."
             "</p>"
         )
         rfc_desc.setWordWrap(True)
         grf_lay.addWidget(rfc_desc)
 
-        self.chk_rfc_enable = QCheckBox("Włącz Kwalifikowany Znacznik Czasu (RFC 3161)")
+        self.chk_rfc_enable = QCheckBox("Włącz zewnętrzny znacznik czasu (RFC 3161 TSA)")
         self.chk_rfc_enable.setChecked(self.config.get("rfc3161_enabled", False))
         self.vars["rfc3161_enabled"] = self.chk_rfc_enable
         grf_lay.addWidget(self.chk_rfc_enable)
@@ -3316,9 +3386,9 @@ class PyQtSettingsDialog(QDialog):
 
         lbl_opr_note = QLabel(
             "<span style='color:#cbd5e1; font-size:11px; line-height:1.4;'>"
-            "ℹ️ <b>Architektura Dual-Rail:</b> Kotwiczenie z nośnikiem danych <code>OP_RETURN</code> kierowane jest "
-            "na szynę <b>BTC (SHA-256d)</b>, która natywnie wspiera wyjścia danych on-chain. "
-            "Szyna <b>XBT (Blake2b)</b> działa w profilu <code>datacarrier=0</code> i pełni rolę niezależnej szyny czasu i odniesienia."
+            "<b style='color:#fbbf24;'>◆ Architektura Dual-Rail:</b> Kotwiczenie z nośnikiem danych <code>OP_RETURN</code> (&le; 80 B) "
+            "kierowane jest na szynę <b>BTC (SHA-256d)</b>. Szyna <b>XBT (Blake2b)</b> działa w profilu "
+            "<code>datacarrier=0</code> (opcjonalne ciche zobowiązanie Taproot <code>XBT-P2C-v1</code>, <code>0 B</code> danych on-chain)."
             "</span>"
         )
         lbl_opr_note.setWordWrap(True)
@@ -3407,8 +3477,10 @@ class PyQtSettingsDialog(QDialog):
         main_h_layout.addLayout(left_col, 1)
         main_h_layout.addLayout(right_col, 1)
 
-        self.tab_veritas.setLayout(QVBoxLayout())
-        self.tab_veritas.layout().addWidget(scroll)
+        tab_lay = QVBoxLayout()
+        tab_lay.setContentsMargins(2, 2, 2, 2)
+        tab_lay.addWidget(scroll)
+        self.tab_veritas.setLayout(tab_lay)
 
     def _build_vault_group(self, parent_widget):
         """Skarbiec tożsamości + hasło pod przymusem. Pola haseł nie trafiają do self.vars."""
@@ -4191,8 +4263,39 @@ class PyQtSettingsDialog(QDialog):
 
         start_network_task(tse.submit_to_rfc3161, _done, file_path, server_url, config=self.config)
 
+    def _ensure_notary_widget_instance(self):
+        parent_app = self.parent()
+        if parent_app is not None and hasattr(parent_app, "open_notary_widget"):
+            parent_app.open_notary_widget(compact=False)
+            return getattr(parent_app, "notary_widget_window", None)
+        from notary_widget.widget import NotaryWidget
+        if not hasattr(self, "_local_notary_widget") or self._local_notary_widget is None:
+            self._local_notary_widget = NotaryWidget(compact=False, parent=None)
+        self._local_notary_widget.show()
+        self._local_notary_widget.raise_()
+        self._local_notary_widget.activateWindow()
+        return self._local_notary_widget
+
+    def action_open_notary_widget(self):
+        """Otwiera 5-zakładkowy Veritas Notary Widget (PQC ML-DSA-87 / SLH-DSA, QR, Stream, Capability, Domain Pack)."""
+        try:
+            self._ensure_notary_widget_instance()
+        except Exception as e:
+            logging.error(f"Nie można otworzyć Veritas Notary Widget: {e}")
+            QMessageBox.critical(self, "Veritas Notary Widget", f"Nie można otworzyć Veritas Notary Widget:\n{e}")
+
+    def action_open_notary_tool(self, tool_name: str):
+        """Otwiera bezpośrednio wybrany moduł specjalistyczny (Mind Machine/BCI, Live Capture, Capability, Domain Pack)."""
+        try:
+            nw = self._ensure_notary_widget_instance()
+            if nw is not None and hasattr(nw, "open_tool_dialog"):
+                nw.open_tool_dialog(tool_name)
+        except Exception as e:
+            logging.error(f"Nie można otworzyć narzędzia {tool_name}: {e}")
+            QMessageBox.critical(self, "Narzędzie Veritas", f"Nie można otworzyć modułu ({tool_name}):\n{e}")
+
     def action_open_notary_desk(self):
-        """Otwiera suwerenne Cyfrowe Biurko Notariusza (VeritasNotaryDeskDialog)."""
+        """Otwiera klasyczne wsadowe Biurko Notariusza (VeritasNotaryDeskDialog dla PNG/PDF/OTS)."""
         try:
             dlg = VeritasNotaryDeskDialog(self.config, parent=self)
             dlg.show()
@@ -4201,13 +4304,19 @@ class PyQtSettingsDialog(QDialog):
             QMessageBox.critical(self, "Biurko Notariusza", f"Nie można otworzyć biurka notariusza:\n{e}")
 
     def action_quick_verify_file(self):
-        """Otwiera dialog wyboru pliku do natychmiastowej weryfikacji notarialnej w Biurku Notariusza."""
+        """Otwiera dialog wyboru pliku do natychmiastowej weryfikacji (paczki JSON/JSONL -> NotaryWidget, pozostałe -> NotaryDesk)."""
         file_path, _ = QFileDialog.getOpenFileName(
             self, "Wybierz plik do weryfikacji Veritas", "", "Wszystkie pliki (*.*)"
         )
         if not file_path:
             return
         try:
+            lower = file_path.lower()
+            if lower.endswith((".json", ".jsonl")):
+                nw = self._ensure_notary_widget_instance()
+                if nw is not None:
+                    nw.route_path(file_path)
+                    return
             dlg = VeritasNotaryDeskDialog(self.config, file_paths=[file_path], parent=self)
             dlg.show()
         except Exception as e:

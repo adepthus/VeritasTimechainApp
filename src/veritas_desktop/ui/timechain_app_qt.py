@@ -2077,9 +2077,22 @@ class TimechainWidgetQt(QMainWindow):
         action_notary_desk.triggered.connect(lambda: self.open_notary_desk())
         menu.addAction(action_notary_desk)
 
-        action_notary_widget = QAction(f"Veritas Notary Widget (v{_cube_lite_version()})...", self)
+        action_notary_widget = QAction(f"🛡️ Veritas Notary Widget (v{_cube_lite_version()})...", self)
         action_notary_widget.triggered.connect(lambda: self.open_notary_widget())
         menu.addAction(action_notary_widget)
+
+        menu_v13_tools = menu.addMenu("🧠 Mind Machine, BCI & Moduły v1.3")
+        menu_v13_tools.setStyleSheet(menu_stylesheet)
+        for _lbl, _tool in (
+            ("🎧 Mind Machine AVS & BCI/EEG Studio...", "bci_avs"),
+            ("📷 Live Kamera & Sensory (VERITAS-STREAM-V1)...", "live_capture"),
+            ("📱 Skaner QR Air-Gap (Kamera / Obraz)...", "qr_scanner"),
+            ("⚡ Podpisy Wykonalne (Capability AST / Adaptor / MAST)...", "capability"),
+            ("🤖 Pakiet Modelu Domenowego (DomainModelGate)...", "domain_pack"),
+        ):
+            _act = QAction(_lbl, self)
+            _act.triggered.connect(lambda checked=False, t=_tool: self.open_notary_tool(t))
+            menu_v13_tools.addAction(_act)
 
         mode_label = "⚖️ Tryb: Prawno-Dowodowy (Przełącz na GFX Lab)" if cur_mode == "legal" else "🌌 Tryb: Pełny GFX (Przełącz na Dokumenty)"
         action_mode_toggle = QAction(mode_label, self)
@@ -4423,6 +4436,15 @@ class TimechainWidgetQt(QMainWindow):
             self.notary_widget_window.activateWindow()
         except Exception as e:
             logging.error(f"[Notary Widget] Błąd otwierania widgetu: {e}")
+
+    def open_notary_tool(self, tool_name: str):
+        """Otwiera NotaryWidget oraz wskazany dialog specjalistyczny (Mind Machine/BCI, QR, Live, Capability, Domain Pack)."""
+        try:
+            self.open_notary_widget(compact=False)
+            if hasattr(self, "notary_widget_window") and self.notary_widget_window is not None:
+                self.notary_widget_window.open_tool_dialog(tool_name)
+        except Exception as e:
+            logging.error(f"[Notary Tool {tool_name}] Błąd otwierania narzędzia: {e}")
 
     def _amd_shader_live(self) -> bool:
         """True gdy którykolwiek widget GLSL jest na ścieżce AMD (lite compose)."""
